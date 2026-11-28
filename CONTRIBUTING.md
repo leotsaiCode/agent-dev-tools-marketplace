@@ -26,6 +26,8 @@ Every capability is optional, but a plugin needs at least one, or installing it 
 
 The folder name, the `name` in `plugin.json`, and the `name` in `marketplace.json` must all be the same.
 
+**Naming: plugin vs. mod.** A mod (its `hooks/hooks.json` declares `modules`, i.e. TypeScript loaded by Claude Code) must end in `-mod`, for example `blast-radius-whitelist-mod`. A regular plugin (classic hooks, skills, commands, agents, MCP servers, reference docs) must not end in `-mod`.
+
 ### 2. `claude/foo/.claude-plugin/plugin.json`
 
 ```json
@@ -66,7 +68,7 @@ bun scripts/validate.ts
 It checks:
 
 1. Every JSON file parses.
-2. `marketplace.json` and each `plugin.json` agree on name and version; each plugin has a README, at least one capability, and every module its `hooks.json` names.
+2. `marketplace.json` and each `plugin.json` agree on name and version; each plugin has a README, at least one capability, and every module its `hooks.json` names; mods are named `*-mod` and other plugins are not.
 3. No folder under `claude/` is left out of `marketplace.json`.
 4. `claude plugin validate` passes, `claude plugin test` when the plugin has `tests/`, and strict `tsc` when it has a `tsconfig.json`. Claude Code writes that `tsconfig.json` and the types it points at (`.claude-plugin/types/`) the first time it validates or loads a TypeScript mod; commit the `tsconfig.json`.
 5. Strict `tsc` on `scripts/`, using the root `tsconfig.json` and the `@types/bun` that `bun install` puts in `node_modules/`.
@@ -98,4 +100,4 @@ The GitHub Action (`.github/workflows/validate.yml`) runs `bun scripts/validate.
 
 ## Commit messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), in English: `<type>(<scope>): <description>`, for example `feat(blast-radius-whitelist): add blastRadiusAllow setting`.
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), in English: `<type>(<scope>): <description>`, for example `feat(blast-radius-whitelist-mod): add blastRadiusAllow setting`.

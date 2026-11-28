@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/`. Currently one plugin: `claude/blast-radius-whitelist/`, a TypeScript mod forked from Anthropic's `blast-radius` (Apache-2.0).
+A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/`. Currently one plugin: `claude/blast-radius-whitelist-mod/`, a TypeScript mod forked from Anthropic's `blast-radius` (Apache-2.0).
 
 ## Commands
 
@@ -13,23 +13,24 @@ Requires Bun and Claude Code on `PATH`. There is no build step: Claude Code load
 ```bash
 bun install                                               # once: @types/bun for the scripts/ tsc check
 bun scripts/validate.ts                                   # full check; same script CI runs
-claude plugin validate ./claude/blast-radius-whitelist    # manifest/mod validation only
-claude plugin test ./claude/blast-radius-whitelist        # run all tests/*.test.ts
-bunx -p typescript@5.6.3 tsc -p ./claude/blast-radius-whitelist   # strict type check
-claude --plugin-dir ./claude/blast-radius-whitelist       # try it in a live session
+claude plugin validate ./claude/blast-radius-whitelist-mod    # manifest/mod validation only
+claude plugin test ./claude/blast-radius-whitelist-mod        # run all tests/*.test.ts
+bunx -p typescript@5.6.3 tsc -p ./claude/blast-radius-whitelist-mod   # strict type check
+claude --plugin-dir ./claude/blast-radius-whitelist-mod       # try it in a live session
 ```
 
 - `claude plugin test` has no filter flag: it runs every `*.test.ts(x)` under the given folder, each file in its own child process.
-- `tsc` depends on `.claude-plugin/types/` (git-ignored), which Claude Code writes only when a session loads the mod (e.g. `claude --plugin-dir ./claude/blast-radius-whitelist`), not on `plugin validate`. `scripts/validate.ts` skips the plugin `tsc` check when they are missing, so CI does not type-check the mod.
+- `tsc` depends on `.claude-plugin/types/` (git-ignored), which Claude Code writes only when a session loads the mod (e.g. `claude --plugin-dir ./claude/blast-radius-whitelist-mod`), not on `plugin validate`. `scripts/validate.ts` skips the plugin `tsc` check when they are missing, so CI does not type-check the mod.
 - CI (`.github/workflows/validate.yml`) pins Claude Code **2.1.332** and Bun 1.4.5. If a test passes locally but fails in CI, match that Claude Code version.
 
 ## Invariants enforced by `scripts/validate.ts`
 
 - Folder name, `plugin.json` `name`, and `marketplace.json` `name` are identical.
+- A mod (`hooks/hooks.json` declares `modules`) is named `*-mod`; a regular plugin (classic hooks, skills, commands, agents, MCP, references) must not end in `-mod`.
 - `version` in `plugin.json` and `marketplace.json` match — **bump both on every change**, or `claude plugin update` may not pick it up.
 - Every folder under `claude/` is listed in `marketplace.json`; each plugin has a `README.md` and at least one capability (`skills`, `commands`, `agents`, `hooks`, `.mcp.json`); every module named in `hooks/hooks.json` exists.
 
-## blast-radius-whitelist architecture
+## blast-radius-whitelist-mod architecture
 
 `hooks/hooks.json` → `modules: ["./register.ts"]`. Flow for each Bash `tool.call`:
 
