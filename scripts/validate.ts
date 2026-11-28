@@ -6,7 +6,8 @@
 // Checks:
 //   1. Every JSON file parses.
 //   2. marketplace.json and each plugin.json agree (name, version), each
-//      plugin has something to load, a README, and the modules hooks.json names.
+//      plugin has something to load, a README, and the modules hooks.json names;
+//      a mod (hooks.json declares modules) is named *-mod, and nothing else is.
 //   3. No folder under claude/ is left out of marketplace.json.
 //   4. `claude plugin validate` passes for each plugin, `claude plugin test`
 //      when it has tests/, and strict `tsc` when it has a tsconfig.json.
@@ -22,6 +23,7 @@ const PLUGINS_DIR = join(ROOT, "claude");
 const MARKETPLACE = join(ROOT, ".claude-plugin", "marketplace.json");
 const CAPABILITIES = ["skills", "commands", "agents", "hooks", ".mcp.json"];
 const TYPESCRIPT_VERSION = "5.6.3";
+const MOD_SUFFIX = "-mod";
 
 let failed = false;
 const ok = (msg: string) => console.log(`\x1b[32m ok \x1b[0m ${msg}`);
@@ -143,6 +145,17 @@ function checkPlugin(name: string, entry: MarketplaceEntry, dir: string): void {
     if (!existsSync(resolve(dirname(hooksPath), module))) {
       fail(`[${name}] hooks.json names a module that does not exist: ${module}`);
     }
+  }
+
+  // Naming rule: a mod (hooks.json declares `modules`) ends in -mod; a
+  // regular plugin (classic hooks, skills, commands, agents, MCP) does not.
+  const isMod = (hooks?.modules?.length ?? 0) > 0;
+  if (isMod && !name.endsWith(MOD_SUFFIX)) {
+    fail(`[${name}] is a mod (hooks.json declares modules); its name must end in ${MOD_SUFFIX}`);
+  } else if (!isMod && name.endsWith(MOD_SUFFIX)) {
+    fail(`[${name}] ends in ${MOD_SUFFIX} but is not a mod (hooks.json declares no modules)`);
+  } else {
+    ok(`[${name}] name matches its kind: ${isMod ? "mod" : "plugin"}`);
   }
 }
 

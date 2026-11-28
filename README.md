@@ -14,13 +14,13 @@ Each plugin's README covers what it does, how to configure it, and its limits.
 
 | Plugin | Summary | Details |
 |---|---|---|
-| `blast-radius-whitelist` | Holds risky shell commands (`rm -rf`, `git reset --hard`, force push, migrations) and shows what they would change; lets `rm` through when an allowlist rule in `~/.claude/settings.json` covers every target. | [claude/blast-radius-whitelist/README.md](claude/blast-radius-whitelist/README.md) |
+| `blast-radius-whitelist-mod` | Holds risky shell commands (`rm -rf`, `git reset --hard`, force push, migrations) and shows what they would change; lets `rm` through when an allowlist rule in `~/.claude/settings.json` covers every target. | [claude/blast-radius-whitelist-mod/README.md](claude/blast-radius-whitelist-mod/README.md) |
 
 ## Install (Claude Code)
 
 ```bash
 claude plugin marketplace add leotsaiCode/agent-dev-tools-marketplace
-claude plugin install blast-radius-whitelist@agent-dev-tools-marketplace --scope user
+claude plugin install blast-radius-whitelist-mod@agent-dev-tools-marketplace --scope user
 ```
 
 ## Contributing
@@ -29,6 +29,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Run `bun scripts/validate.ts` before you
 
 ## License
 
-Each plugin carries its own license in its folder. `blast-radius-whitelist` is Apache-2.0, as is the upstream it was copied from.
+Each plugin carries its own license in its folder. `blast-radius-whitelist-mod` is Apache-2.0, as is the upstream it was copied from.
 
 Shared as-is; no support or maintenance is implied.

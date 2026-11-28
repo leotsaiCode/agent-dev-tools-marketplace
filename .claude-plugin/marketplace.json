@@ -8,9 +8,9 @@
   },
   "plugins": [
     {
-      "name": "blast-radius-whitelist",
-      "source": "./claude/blast-radius-whitelist",
-      "version": "0.2.0",
+      "name": "blast-radius-whitelist-mod",
+      "source": "./claude/blast-radius-whitelist-mod",
+      "version": "0.3.0",
       "description": "Blast Radius fork: holds risky shell commands, but skips rm commands whose every target an rm rule in ~/.claude/settings.json allows (blastRadiusAllow when set, else permissions.allow)."
     }
   ]

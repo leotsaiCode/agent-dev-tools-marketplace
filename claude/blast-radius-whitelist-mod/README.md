@@ -1,6 +1,6 @@
 # Blast Radius (whitelist)
 
-> **This is a fork.** `blast-radius-whitelist` is a modified copy of the `blast-radius` mod, version 0.1.0, from [anthropics/claude-code-playground](https://github.com/anthropics/claude-code-playground), path `claude-code/mods/blast-radius`, licensed Apache-2.0.
+> **This is a fork.** `blast-radius-whitelist-mod` is a modified copy of the `blast-radius` mod, version 0.1.0, from [anthropics/claude-code-playground](https://github.com/anthropics/claude-code-playground), path `claude-code/mods/blast-radius`, licensed Apache-2.0.
 >
 > Modified by leotsaiCode, 2026: settings-based rm allowlist. An `rm` command is not held when every one of its targets is allowed by an `rm` rule in `~/.claude/settings.json` → `blastRadiusAllow`, or `permissions.allow` when that is not set. Rewritten in TypeScript. Everything else behaves as in the original. See [rm allowlist](#rm-allowlist-this-fork). The original's screenshots are not included.
 
@@ -68,7 +68,7 @@ Claude Code's own `*` in a rule also matches spaces, so the rules are never matc
 
 The check is by text: a path that goes through a symbolic link inside an allowed folder (`<allowed>/link/x`) is judged by its spelling, not by where the link leads.
 
-Tests: `claude plugin test ./blast-radius-whitelist` runs `tests/allowlist.test.ts`, which covers allowed and held commands against a stand-in settings file.
+Tests: `claude plugin test ./blast-radius-whitelist-mod` runs `tests/allowlist.test.ts`, which covers allowed and held commands against a stand-in settings file.
 
 ## How it was built
 
@@ -113,24 +113,24 @@ No environment variables. The rm allowlist is read from `~/.claude/settings.json
 2. Check the plugin:
 
    ```bash
-   claude plugin validate ./blast-radius-whitelist
-   claude plugin test ./blast-radius-whitelist
+   claude plugin validate ./blast-radius-whitelist-mod
+   claude plugin test ./blast-radius-whitelist-mod
    ```
 
 3. Try it for one session:
 
    ```bash
-   claude --plugin-dir ./blast-radius-whitelist
+   claude --plugin-dir ./blast-radius-whitelist-mod
    ```
 
    Or install it from this repository's marketplace:
 
    ```bash
    claude plugin marketplace add leotsaiCode/agent-dev-tools-marketplace
-   claude plugin install blast-radius-whitelist@agent-dev-tools-marketplace --scope user
+   claude plugin install blast-radius-whitelist-mod@agent-dev-tools-marketplace --scope user
    ```
 
-   Remove it with `claude plugin uninstall blast-radius-whitelist@agent-dev-tools-marketplace --scope user`. Do not run it alongside the original `blast-radius`, or the original still holds every allowlisted `rm`.
+   Remove it with `claude plugin uninstall blast-radius-whitelist-mod@agent-dev-tools-marketplace --scope user`. Do not run it alongside the original `blast-radius`, or the original still holds every allowlisted `rm`.
 
 4. Ask Claude to run something risky in a throwaway repo, for example "delete the build folder with rm -rf build".
 
