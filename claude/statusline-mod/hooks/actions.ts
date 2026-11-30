@@ -1,6 +1,6 @@
 // 元素的動作：決定一個元素要不要在文字後面畫按鈕、按下去要 `open` 什麼（按下時的 `open` 寫在 core.tsx 的 onPress）。
 // elements.<名稱>.action: true 打開按鈕；目標寫在 url（開網址，按鈕 `↗`）或 folder（Finder 開目錄，按鈕 `📁`），兩者都有時以 url 為準。
-// 哪些元素預設開著、目標是什麼都寫在 defaults.json。目標可以用 {current_dir}、{repo_root}、{remote_url}、{branch} 變數。
+// 哪些元素預設開著、目標是什麼都寫在 defaults.ts。目標可以用 {current_dir}、{repo_root}、{remote_url}、{branch} 變數。
 import type { EngineInterface } from 'claude-code'
 
 import type { ElementOptions } from './core'

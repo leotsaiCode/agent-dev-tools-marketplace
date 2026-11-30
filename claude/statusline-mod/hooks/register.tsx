@@ -1,5 +1,5 @@
 // Mod 狀態列的進入點：註冊 engine 的 hook。
-// 介面開關（userConfig show_on_<介面>）開著時，terminal、desktop、mobile 在提示框上方（AbovePrompt）依設定（defaults.json 合併 ~/.claude/agent-dev-tools.json）畫出每個 row；
+// 介面開關（userConfig show_on_<介面>）開著時，terminal、desktop、mobile 在提示框上方（AbovePrompt）依設定（defaults.ts 合併 ~/.claude/agent-dev-tools.json）畫出每個 row；
 // vscode 畫在 Pane 裡（見 pane.tsx）。各組元素的 hook 集中在 elements/index.ts，新增元素不用改這裡。
 import type { Register } from 'claude-code'
 

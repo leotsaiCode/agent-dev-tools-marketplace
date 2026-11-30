@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage, On, SessionRateLimit, TurnCompleteInput } from 'claude-code'
 
-import type { ElementTable, Value, Values } from '../core'
+import { type ElementTable, labelValue, type Value, type Values } from '../core'
 import { loadSettings, logOnce } from '../config'
 
 // 上一輪（主對話）結束時的 token 用量；存在 $.state，寫入後讀它的畫面會自動重繪。
@@ -83,12 +83,6 @@ function thresholdValue(percent: number, { warn, crit }: Thresholds, isHigherWor
   if (reached(crit)) return { text, color: 'crit' }
   if (reached(warn)) return { text, color: 'warn' }
   return { text, color: 'ok' }
-}
-
-// 用 label 色的佔位值（token 數、時間等經典狀態列畫成灰色的數字）。
-// 輸入：文字；回傳：值。
-function labelValue(text: string): Value {
-  return { text, color: 'label' }
 }
 
 // 快取命中率的佔位 {percent}，依越低越糟的門檻挑色。公式：cache_read / (input + cache_creation + cache_read)。

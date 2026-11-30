@@ -3,7 +3,7 @@
 // git 資訊用 $.process.run 取得並快取在模組變數裡，每 5 秒與每一輪對話結束時重新取一次，有變動才重繪。
 import type { EngineInterface } from 'claude-code'
 
-import type { ElementTable, Value } from '../core'
+import { type ElementTable, labelValue, type Value } from '../core'
 
 // 一份 git 資訊；不在 repo 裡時以 null 表示。動作按鈕（#30）的變數也從這裡取：
 // repoRoot → {repo_root}、remoteUrl → {remote_url}、branch → {branch}
@@ -118,12 +118,6 @@ export function baseName(path: string) {
 // 輸入：數量、git 狀態色的 key（staged／modified／untracked／added／deleted）；回傳：值或 null。
 function countValue(count: number, color: string): Value | null {
   return count > 0 ? { text: String(count), color } : null
-}
-
-// 名稱類佔位值：目錄與 repo 名稱在經典版是 DIM，這裡用 colors 的 label 色代替。
-// 輸入：文字；回傳：值。
-function labelValue(text: string): Value {
-  return { text, color: 'label' }
 }
 
 // 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。

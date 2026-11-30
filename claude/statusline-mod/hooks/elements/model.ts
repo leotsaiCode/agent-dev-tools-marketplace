@@ -50,7 +50,7 @@ export async function recordEffort($: EngineInterface, e: TurnStepInput) {
 export async function loadModelElements($: EngineInterface): Promise<ElementTable> {
   const model: Value = { text: prettyModelName(await $.session.model()), color: 'model', bold: true }
   const level = await read($, effortLevel)
-  const effort: Value | null = level === null ? null : { text: level, color: effortColor(level), free: true }
+  const effort: Value | null = level === null ? null : { text: level, color: effortColor(level), recolorable: true }
 
   return {
     // 模型名稱。輸入：無；回傳：{model}，一律有值。

@@ -22,26 +22,12 @@ let isTimerStarted = false
 let isTurnRunning = false
 // 已經通知過的那次請求時間；同一次請求只通知一次，下一次請求的時間不同就自然重來。
 let notifiedFor: number | null = null
-// 設定寫成非正數時用的預設值，同 defaults.json 裡寫好的值。
-const DEFAULT_TTL_MINUTES = { subscription: 60, api_key: 5 }
-const DEFAULT_WARN_MINUTES = 5
-
-// 從設定檔取一個正數；不是正數時用預設值。
-// 輸入：設定檔裡的值、預設值；回傳：分鐘數。
-function minutesOr(value: unknown, fallback: number) {
-  return typeof value === 'number' && value > 0 ? value : fallback
-}
-
-// 讀設定的快取壽命與提醒門檻（預設設定合併共用設定檔）。
-// 輸入：$；回傳：{ subscription, apiKey, warn }（分鐘），寫成非正數時是預設值。
+// 讀設定的快取壽命與提醒門檻（預設設定合併共用設定檔；非正數已由 config.ts 退回預設）。
+// 輸入：$；回傳：{ subscription, apiKey, warn }（分鐘）。
 export async function readCacheSettings($: EngineInterface) {
   const settings = await loadSettings($)
   const ttl = settings.cache_ttl_minutes
-  return {
-    subscription: minutesOr(ttl.subscription, DEFAULT_TTL_MINUTES.subscription),
-    apiKey: minutesOr(ttl.api_key, DEFAULT_TTL_MINUTES.api_key),
-    warn: minutesOr(settings.cache_warn_minutes, DEFAULT_WARN_MINUTES),
-  }
+  return { subscription: ttl.subscription, apiKey: ttl.api_key, warn: settings.cache_warn_minutes }
 }
 
 // 剩餘時間的文字：10 分鐘以上同 rate limit 倒數（`45m`、`1h0m`），10 分鐘以內寫到秒（`4m30s`）。

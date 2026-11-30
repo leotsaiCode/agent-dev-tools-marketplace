@@ -21,48 +21,8 @@ export function everySurface(rows: unknown) {
   return { rows: { terminal: rows, desktop: rows, vscode: rows } }
 }
 
-// plugin 內附 defaults.json 的副本，fakeEngine 讀預設設定時回應它。
-// 測試 kit 只能 import mod 目錄內的程式檔（不能 import JSON，也沒有真的檔案系統），所以只能放副本。
-// 改了正式檔案要跟著改這裡（或反過來）。
-export const DEFAULTS = {
-  rows: {
-    terminal: [
-      ['remote_repo_name', '|', 'branch', '|', 'file_changes', '|', 'five_hour', '|', 'seven_day'],
-      ['cost', 'session_duration', 'output_tokens'],
-    ],
-    desktop: [
-      ['remote_repo_name', '|', 'branch', '|', 'file_changes', '|', 'five_hour', '|', 'seven_day', '|', 'cache_countdown'],
-      ['cost', 'session_duration', 'output_tokens'],
-    ],
-    vscode: [
-      ['remote_repo_name', '|', 'branch', '|', 'file_changes'],
-      ['context_used_percentage', 'context_tokens'],
-      ['five_hour', '|', 'seven_day'],
-      ['cost', 'session_duration', 'output_tokens'],
-    ],
-  },
-  colors: {
-    ok: '#93AD7E',
-    warn: '#de8536',
-    crit: '#d23a3a',
-    label: '#8c9099',
-  },
-  elements: {
-    model: { color: '#D97857' },
-    current_dir: { action: true, folder: '{current_dir}' },
-    repo_name: { action: true, folder: '{repo_root}' },
-    remote_repo_name: { action: true, url: '{remote_url}' },
-    branch: { color: '#00bcd4', action: false, url: '{remote_url}/tree/{branch}' },
-    cost: { color: '#af5fff', action: false, url: 'https://console.anthropic.com/settings/cost' },
-    file_changes: {
-      statusColors: { staged: '#00a000', modified: '#c4a000', untracked: '#5fe611', added: '#00a000', deleted: '#d23a3a' },
-    },
-  },
-  cache_ttl_minutes: { subscription: 60, api_key: 5 },
-  cache_warn_minutes: 5,
-}
-
-// 搬遷前畫面上的預設顏色（等級色、label、各元素色、git 狀態色），斷言顏色時用；刻意不從 DEFAULTS 推，才驗得出畫面沒變。
+// 搬遷前畫面上的預設顏色（等級色、label、各元素色、git 狀態色），斷言顏色時用；
+// 刻意手寫、不從 hooks/defaults.ts 推，才驗得出畫面沒變。預設設定本身只有 hooks/defaults.ts 一份，mod 直接 import，測試不必回應讀檔。
 export const COLORS = {
   ok: '#93AD7E',
   warn: '#de8536',
@@ -104,13 +64,13 @@ const EMPTY_USAGE: SessionUsage = { startedAt: 0, context: { window: 200_000 }, 
 // status：`git status --porcelain=v2 --branch -uall` 的輸出。
 export type FakeRepo = { root: string; remote?: string; status: string }
 
-// 把設定檔或顏色檔的內容轉成檔案文字：字串原樣，其他轉成 JSON。
+// 把共用設定檔的內容轉成檔案文字：字串原樣，其他轉成 JSON。
 // 輸入：內容；回傳：文字。
 function fileText(content: unknown) {
   return typeof content === 'string' ? content : JSON.stringify(content)
 }
 
-// 註冊假的 engine：回應讀設定檔與顏色檔、讀模型、讀用量、讀時間、讀目前目錄、執行 git 與 open，並收集 $.ui.log 的每一行。
+// 註冊假的 engine：回應讀共用設定檔、讀模型、讀用量、讀時間、讀目前目錄、執行 git 與 open，並收集 $.ui.log 的每一行。
 // 輸入：測試的 on 與選項；回傳：{ logs, opened, reads }，logs 是 mod 寫出的 log 文字陣列，
 // opened 是每次執行 `open` 時收到的完整 argv（例如 [['open', '/work/app']]），按下動作按鈕後用它斷言目標。
 // reads 是 mod 每次 $.fs.read 的路徑。
@@ -128,18 +88,15 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
   }
   // 家目錄（共用設定檔在它底下）。
   mock.env(on, { HOME })
-  // 檔案是否存在：共用設定檔依 options，plugin 內附的 defaults.json 一律存在，其他一律不存在。
+  // 檔案是否存在：共用設定檔依 options，其他一律不存在。
   // 輸入：$（不用）、e（路徑）；回傳：{ value: 是否存在 }。
-  on('fs.exists', (_, e) => ({
-    value: e.path === SHARED_CONFIG_PATH ? sharedText() !== undefined : e.path.endsWith('/defaults.json'),
-  }))
-  // 讀檔：共用設定檔回應 options，defaults.json 回應 DEFAULTS，其他一律不存在。
+  on('fs.exists', (_, e) => ({ value: e.path === SHARED_CONFIG_PATH && sharedText() !== undefined }))
+  // 讀檔：共用設定檔回應 options，其他一律不存在。
   // 輸入：$（不用）、e（要讀的路徑）；回傳：{ value: 檔案文字 }，檔案不存在時丟錯。
   on('fs.read', (_, e) => {
     reads.push(e.path)
     const shared = e.path === SHARED_CONFIG_PATH ? sharedText() : undefined
     if (shared !== undefined) return { value: shared }
-    if (e.path.endsWith('/defaults.json')) return { value: JSON.stringify(DEFAULTS) }
     throw new Error(`ENOENT: ${e.path}`)
   })
   // 讀模型。輸入：無；回傳：{ value: options.model }，沒給時 'Opus 4.5'。
@@ -289,15 +246,15 @@ function textOf(node: unknown): string {
   return label + (element.children ?? []).map(textOf).join('')
 }
 
-// 讀出畫面上每一小段文字與它的顏色：每個元素是一個 Text，裡面每段（字面文字、佔位）各是一個帶顏色的 Text，
-// 這裡只取沒有再包 Text 的那一層（分隔符號 `|` 也算一段）。
-// 輸入：掛好的畫面；回傳：[文字, 顏色] 的陣列，例如 [['Ctx ', '#8c9099'], ['42', '#93AD7E'], ['%', '#8c9099']]。
 // 是不是 fakeEngine 代表 engine 畫的那段（沒上色的 engine 文字；mod 不會畫出這段）。
 // 輸入：find 回傳的一個 Text；回傳：是否為 engine 那段。
 function isEngineText(text: { text: string; props: { color?: unknown } }) {
   return text.text === 'engine' && text.props.color === undefined
 }
 
+// 讀出畫面上每一小段文字與它的顏色：每個元素是一個 Text，裡面每段（字面文字、佔位）各是一個帶顏色的 Text，
+// 這裡只取沒有再包 Text 的那一層（分隔符號 `|` 也算一段）。
+// 輸入：掛好的畫面；回傳：[文字, 顏色] 的陣列，例如 [['Ctx ', '#8c9099'], ['42', '#93AD7E'], ['%', '#8c9099']]。
 export async function textColors(ui: Pick<Awaited<ReturnType<typeof mountBand>>, 'findAll'>) {
   const texts = await ui.findAll({ type: 'Text' })
   // filter 的閉包：輸入一個 Text；回傳它是否只含字串（最內層）且不是 fakeEngine 代表 engine 的那段。

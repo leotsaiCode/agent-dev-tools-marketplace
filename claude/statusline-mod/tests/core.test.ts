@@ -212,6 +212,68 @@ for (const [name, config] of Object.entries(WRONG_FIELDS)) {
   })
 }
 
+test('給定 model、branch、cost 的 color 寫成非字串（例如舊的 color 物件），當畫狀態列，則仍用預設顏色，每個欄位寫一行 log', { options: ALL_ON }, async ($, on) => {
+  const oldColor = { label: '#ffffff' }
+  const { logs } = fakeEngine(on, {
+    config: {
+      ...everySurface([['model', 'branch', 'cost']]),
+      elements: { model: { color: oldColor }, branch: { color: oldColor }, cost: { color: 42 } },
+    },
+    usage: COST_USAGE,
+    repo: { root: '/work/app', status: '# branch.head dev\n' },
+  })
+
+  for (let redraw = 0; redraw < 2; redraw++) {
+    const ui = await mountBand($, 'desktop')
+    expect(await textColors(ui)).toEqual([
+      ['Opus 4.5', COLORS.model],
+      ['dev', COLORS.branch],
+      ['$', COLORS.cost],
+      ['0.5000', COLORS.cost],
+    ])
+    await ui.unmount()
+  }
+  expect(logs).toHaveLength(3)
+  expect(logs[0]).toContain('elements.model.color')
+  expect(logs[1]).toContain('elements.branch.color')
+  expect(logs[2]).toContain('elements.cost.color')
+})
+
+// 巢狀欄位型別錯（或分鐘數不是正數）的設定片段：每個都該退回預設、只寫一行指名欄位的 log。
+const WRONG_NESTED: Record<string, [unknown, string]> = {
+  'cache_ttl_minutes.subscription 不是數字': [{ cache_ttl_minutes: { subscription: '60' } }, 'cache_ttl_minutes.subscription'],
+  'cache_ttl_minutes.api_key 是 0': [{ cache_ttl_minutes: { api_key: 0 } }, 'cache_ttl_minutes.api_key'],
+  'cache_warn_minutes 是負數': [{ cache_warn_minutes: -1 }, 'cache_warn_minutes'],
+  'statusColors 不是物件': [{ elements: { file_changes: { statusColors: '#ffffff' } } }, 'elements.file_changes.statusColors'],
+  'statusColors 的值不是字串': [{ elements: { file_changes: { statusColors: { staged: 1 } } } }, 'elements.file_changes.statusColors.staged'],
+  'elements.<名稱> 不是物件': [{ elements: { model: '#ffffff' } }, 'elements.model'],
+}
+
+for (const [name, [config, field]] of Object.entries(WRONG_NESTED)) {
+  test(`給定 ${name}，當畫狀態列，則該欄位用預設並只寫一行指名 ${field} 的 log`, async ($, on) => {
+    const { logs } = fakeEngine(on, {
+      config: { rows: { desktop: [['model', 'file_changes', 'cache_countdown']] }, ...(config as object) },
+      repo: { root: '/work/app', status: '# branch.head dev\n1 M. N... 100644 100644 100644 aaa bbb a.txt\n' },
+    })
+    // 時間停在 0，請求也在 0 送出：API key（沒有 rate limit）的預設快取壽命 5 分鐘、提醒門檻 5 分鐘 → warn 色。
+    await sendEffort($, 'high')
+
+    for (let redraw = 0; redraw < 2; redraw++) {
+      const ui = await mountBand($, 'desktop')
+      expect(await textColors(ui)).toEqual([
+        ['Opus 4.5', COLORS.model],
+        ['●', COLORS.label],
+        ['1', COLORS.staged],
+        ['Cache ', COLORS.label],
+        ['5m0s', COLORS.warn],
+      ])
+      await ui.unmount()
+    }
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toContain(`statusline-mod.${field} `)
+  })
+}
+
 test('給定 cache_warn_minutes 不是數字、colors 不是物件，當畫狀態列，則這兩個欄位用預設，各寫一行 log', async ($, on) => {
   const { logs } = fakeEngine(on, {
     config: { rows: { desktop: [['model']] }, colors: '#ffffff', cache_warn_minutes: 'soon' },
@@ -231,7 +293,7 @@ test('給定舊格式的 <介面>_rows，當畫狀態列，則不再讀取、照
   const ui = await mountBand($, 'desktop')
   expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN.desktop)
   await ui.unmount()
-  // filter 的閉包：輸入路徑；回傳它是不是舊的設定檔或顏色檔。
+  // filter 的閉包：輸入路徑；回傳它是不是舊版 plugin 目錄的 statusline.json 或 colors.json。
   expect(reads.filter(path => /\/(statusline|colors)\.json$/.test(path))).toEqual([])
 })
 

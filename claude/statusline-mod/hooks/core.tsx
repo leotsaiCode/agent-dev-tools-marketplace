@@ -8,8 +8,14 @@ import { loadElements } from './elements'
 
 // 一個佔位（模板裡的 `{名稱}`）的值。
 // text：顯示的文字；color：取色用的 key（見 colorSource，例如 'warn'、'staged'、'branch'）；bold：是否粗體；
-// free：用等級色但不是門檻數值（effort），元素的 color 仍會改它。
-export type Value = { text: string; color: string; bold?: boolean; free?: boolean }
+// recolorable：取色 key 是等級色、但不是門檻數值（effort），所以元素的 color 仍會改它（門檻數值與 git 計數不改）。
+export type Value = { text: string; color: string; bold?: boolean; recolorable?: boolean }
+
+// 用 label 色的佔位值（目錄、repo 名稱、token 數、時間等經典狀態列畫成 DIM／灰色的文字）。
+// 輸入：文字；回傳：值。
+export function labelValue(text: string): Value {
+  return { text, color: 'label' }
+}
 
 // 一個元素的各個佔位：佔位名稱 → 值。值是 null 代表這個佔位沒有資料，模板裡用到它的那一段整段不畫。
 export type Values = Record<string, Value | null>
@@ -166,7 +172,7 @@ export async function drawRows(
   // 把一個值查成一段：依 colorSource 找到設定裡的色碼（還沒檢查）。輸入：值；回傳：一段文字。
   const toPart = (value: Value): Part => {
     const [color, source] = colorSource(value.color, colors, config.elements)
-    const fixed = !value.free && (THRESHOLD_KEYS.has(value.color) || STATUS_KEYS.has(value.color))
+    const fixed = !value.recolorable &&(THRESHOLD_KEYS.has(value.color) || STATUS_KEYS.has(value.color))
     return { text: value.text, color, source, fixed, bold: value.bold }
   }
 

@@ -1,15 +1,17 @@
-// 設定的唯一入口：讀 plugin 內附的預設設定（defaults.json）與使用者共用設定檔（~/.claude/agent-dev-tools.json）
-// 的 `statusline-mod` 那一段，把後者深層合併在前者上（物件逐鍵合併，陣列與純量整個取代）。每次重繪都重讀。
-// 壞掉時只退回預設、寫一行 log，不會丟錯（預設設定本身壞掉是 plugin bug，直接丟錯）。
+// 設定的唯一入口：讀使用者共用設定檔（~/.claude/agent-dev-tools.json）的 `statusline-mod` 那一段，
+// 深層合併在 plugin 內附的預設設定（defaults.ts）上（物件逐鍵合併，陣列與純量整個取代）。每次重繪都重讀。
+// 壞掉或型別錯時只退回預設、寫一行 log，不會丟錯。
 import type { EngineInterface } from 'claude-code'
 
-// 合併後的設定。型別錯的頂層欄位與 rows.<介面> 已退回預設，再往下的值（顏色、元素設定、排裡的項目）
-// 仍可能是任何值，由用的地方檢查。
+import { DEFAULTS } from './defaults'
+
+// 合併後的設定。型別錯的欄位（見 dropWrongFields）已退回預設；更深的值（色碼內容、thresholds、排裡的項目、
+// 元素的 action／url／folder）仍可能是任何值，由用的地方檢查。
 export type Settings = {
   rows: Record<string, unknown[][]>
   colors: Record<string, unknown>
   elements: Record<string, unknown>
-  cache_ttl_minutes: Record<string, unknown>
+  cache_ttl_minutes: { subscription: number; api_key: number }
   cache_warn_minutes: number
 }
 
@@ -43,11 +45,12 @@ function deepMerge(base: unknown, over: unknown): unknown {
 }
 
 // 檢查使用者那一段的欄位型別，型別錯的欄位刪掉（之後合併時就用預設）並寫一行 log。
-// 頂層欄位要和預設同型別（物件或數字）；rows 底下每個介面要是「陣列的陣列」。
+// 頂層欄位要和預設同型別（物件或數字）；rows 底下每個介面要是「陣列的陣列」；快取分鐘數要是正數；
+// elements.<名稱> 要是物件，其 color 要是字串、statusColors 要是值皆為字串的物件。
 // 輸入：$、共用設定檔路徑、預設設定、使用者那一段（物件）；回傳：刪掉錯誤欄位後的新物件。
 function dropWrongFields($: EngineInterface, path: string, defaults: Settings, section: Record<string, unknown>) {
   // 寫一行欄位型別錯的 log。輸入：欄位路徑；回傳：無。
-  const wrong = (field: string) => logOnce($, `共用設定檔 ${path} 的 ${PLUGIN_KEY}.${field} 型別錯誤，改用預設值`)
+  const wrong = (field: string) => logOnce($, `共用設定檔 ${path} 的 ${PLUGIN_KEY}.${field} 型別或值錯誤，改用預設值`)
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(section)) {
     const fallback = (defaults as Record<string, unknown>)[key]
@@ -55,14 +58,37 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
     if (isSameType) out[key] = value
     else wrong(key)
   }
-  if (isObject(out.rows)) {
-    const rows: Record<string, unknown> = {}
-    for (const [surface, value] of Object.entries(out.rows)) {
-      // every 的閉包：輸入一排；回傳它是不是陣列。
-      if (Array.isArray(value) && value.every(row => Array.isArray(row))) rows[surface] = value
-      else wrong(`rows.${surface}`)
+  // 只留下 isValid 通過的鍵，其他的寫 log。輸入：物件、它的欄位路徑、檢查函式；回傳：新物件。
+  const keepValid = (value: Record<string, unknown>, at: string, isValid: (item: unknown, key: string) => boolean) => {
+    const kept: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value)) {
+      if (isValid(item, key)) kept[key] = item
+      else wrong(`${at}.${key}`)
     }
-    out.rows = rows
+    return kept
+  }
+  // 分鐘數要是正數。輸入：值；回傳：是否為正數。
+  const isMinutes = (value: unknown) => typeof value === 'number' && value > 0
+  // every 的閉包：輸入一排；回傳它是不是陣列。
+  if (isObject(out.rows)) out.rows = keepValid(out.rows, 'rows', value => Array.isArray(value) && value.every(row => Array.isArray(row)))
+  if (isObject(out.cache_ttl_minutes)) out.cache_ttl_minutes = keepValid(out.cache_ttl_minutes, 'cache_ttl_minutes', isMinutes)
+  if ('cache_warn_minutes' in out && !isMinutes(out.cache_warn_minutes)) {
+    delete out.cache_warn_minutes
+    wrong('cache_warn_minutes')
+  }
+  if (isObject(out.elements)) {
+    const elements = keepValid(out.elements, 'elements', isObject)
+    for (const [name, element] of Object.entries(elements)) {
+      const at = `elements.${name}`
+      // 元素的 color 與 statusColors 的值只認字串；其他值（例如舊的 color 物件）丟掉，留預設顏色。
+      const isString = (item: unknown) => typeof item === 'string'
+      const kept = keepValid(element as Record<string, unknown>, at, (item, key) =>
+        key === 'color' ? isString(item) : key === 'statusColors' ? isObject(item) : true,
+      )
+      if (isObject(kept.statusColors)) kept.statusColors = keepValid(kept.statusColors, `${at}.statusColors`, isString)
+      elements[name] = kept
+    }
+    out.elements = elements
   }
   return out
 }
@@ -98,6 +124,5 @@ async function readUserSection($: EngineInterface, defaults: Settings) {
 // 讀出這次重繪要用的設定：預設設定合併上使用者那一段。
 // 輸入：$；回傳：合併後的設定。
 export async function loadSettings($: EngineInterface): Promise<Settings> {
-  const defaults = JSON.parse(await $.fs.read(`${$.plugin.root}/defaults.json`)) as Settings
-  return deepMerge(defaults, await readUserSection($, defaults)) as Settings
+  return deepMerge(DEFAULTS, await readUserSection($, DEFAULTS)) as Settings
 }

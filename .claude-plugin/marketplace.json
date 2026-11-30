@@ -16,7 +16,7 @@
     {
       "name": "statusline-mod",
       "source": "./claude/statusline-mod",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Mod statusline: rows of elements (model, effort, git, usage, cache countdown) above the prompt on desktop and terminal, and in a Pane on VS Code."
     }
   ]

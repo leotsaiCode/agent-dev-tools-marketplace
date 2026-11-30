@@ -1,7 +1,8 @@
 # Mod 狀態列（statusline-mod）
 
 以 Claude Code mod 形式常駐在 session 裡的狀態列，用 TypeScript 寫。與 `settings.json` 的 `statusLine`
-指定的經典狀態列互不相干，各有各的設定，也不讀 plugin 資料夾以外的檔案。
+指定的經典狀態列互不相干，各有各的設定：只讀共用設定檔 `~/.claude/agent-dev-tools.json`（見下文），
+不讀經典狀態列的設定或其他檔案。
 本文的 row 就是排（Row）。
 
 ## 安裝
@@ -40,7 +41,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 ## 設定：共用設定檔 `~/.claude/agent-dev-tools.json`
 
 版面與外觀寫在**共用設定檔** `~/.claude/agent-dev-tools.json` 的 `statusline-mod` 鍵（本 marketplace 的 plugin
-共用這個檔，每個 plugin 一個鍵）。只寫想改的部分，其餘沿用 plugin 內附的**預設設定** `defaults.json`
+共用這個檔，每個 plugin 一個鍵）。只寫想改的部分，其餘沿用 plugin 內附的**預設設定** `hooks/defaults.ts` 的 `DEFAULTS`
 （內容就是 `statusline-mod` 這一段的完整版，可以當範本看）。每次重繪都重讀，改完存檔就生效，不用 reload。
 
 ```json
@@ -74,7 +75,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
   同一個元素放在多排時設定相同。
 - 文字模板固定在程式裡（見〈元素清單〉），不能改；寫了 `formats` 或 `elements.<名稱>.format` 也不影響畫面。
 - `cache_ttl_minutes`（`{"subscription": 60, "api_key": 5}`）與 `cache_warn_minutes`（`5`）：`cache_countdown` 的快取壽命與提醒門檻（分鐘）。
-  不是正數時用括號裡的預設值。有 rate limit 資料就當成訂閱帳號。
+  不是正數時用括號裡的預設值並寫一行 log。有 rate limit 資料就當成訂閱帳號。
 - `"|"` 就是分隔符號，不寫就沒有。元素隱藏後，row 頭、row 尾的分隔符號會刪掉，連續的只留一個；
   整個 row 都空了就不畫。
 - 不認得的元素名稱會顯示成 crit 色的 `?名稱`；排裡不是字串的項目（例如物件或 `null`）顯示成 crit 色的 `?`，
@@ -85,14 +86,15 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 - 共用設定檔不存在：用預設設定，不寫 log。
 - 不是合法 JSON、不是物件，或 `statusline-mod` 那一段不是物件：用預設設定，寫一行指出檔案路徑的 log。
 - `statusline-mod` 段裡某個欄位型別錯（例如 `rows` 不是物件、`rows.vscode` 不是「陣列的陣列」、
-  `cache_warn_minutes` 不是數字）：只有那個欄位用預設，寫一行指名欄位的 log。
+  `cache_ttl_minutes.subscription` 或 `cache_warn_minutes` 不是正數、`elements.model` 不是物件、
+  `elements.<名稱>.color` 不是字串、`statusColors` 不是物件或某個值不是字串）：只有那個欄位用預設，寫一行指名欄位的 log。
 - 其他 plugin 的鍵不影響狀態列。
 - 舊的 plugin 目錄 `statusline.json`、`<介面>_rows` 鍵與 `colors.json` 已不再讀取。
 
 
 ### 顏色
 
-預設色都寫在 `defaults.json`，程式裡沒有寫死色碼。每一段（字面文字或佔位）的顏色依下列規則決定：
+預設色都寫在 `hooks/defaults.ts`，其他程式裡沒有寫死色碼。每一段（字面文字或佔位）的顏色依下列規則決定：
 
 | 段落 | 顏色來源 | 預設 |
 | --- | --- | --- |
@@ -106,7 +108,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 - `elements.<名稱>.color` 是單一色碼字串，只改該元素的標籤文字與一般值（含 effort 等級）；門檻數值仍依等級上色、
   `file_changes` 的計數仍用 git 狀態色。例：`"five_hour": {"color": "#ffffff"}` 只改 `5h `、`%` 等字面文字。
 - 舊的 color 物件逐部位覆寫（例如 `{"color": {"warn": "#ffff00"}}`）與 `colors` 裡的 `model`、`branch`、`cost`、
-  `staged` 等 key 已移除，寫了也不生效。
+  `staged` 等 key 已移除，寫了也不生效：color 物件（或其他非字串）會被忽略、元素保留預設顏色，並寫一行指名欄位的 log。
 - 色碼不是合法的 `#RRGGBB`：只有用到它的那段不上色，寫一行指出設定路徑的 log（同一個色碼只寫一次）。
 
 ### 門檻（`thresholds`）
@@ -238,11 +240,11 @@ git 元素：不在 git repo 裡時，除了 `current_dir` 與 `no_git` 都隱�
 
 ```
 .claude-plugin/plugin.json   manifest（含四個介面開關的 userConfig）
-defaults.json                預設設定（排、顏色、元素設定、快取倒數）
 hooks/hooks.json             指向 register.tsx
 hooks/register.tsx           進入點：收到 userConfig（介面開關）並傳下去；呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
-hooks/config.ts              設定的唯一入口：讀 defaults.json 與共用設定檔的 statusline-mod 段、檢查欄位型別、深層合併；logOnce
-hooks/core.tsx               共用核心：固定的文字模板（TEMPLATES）、顏色解析（等級色、git 狀態色、元素 color）、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
+hooks/defaults.ts            預設設定 DEFAULTS（排、顏色、元素設定、快取倒數）；config.ts 與測試共用這一份
+hooks/config.ts              設定的唯一入口：讀共用設定檔的 statusline-mod 段、檢查欄位型別與值、深層合併在 DEFAULTS 上；logOnce
+hooks/core.tsx               共用核心：labelValue、固定的文字模板（TEMPLATES）、顏色解析（等級色、git 狀態色、元素 color）、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
 hooks/actions.ts             動作：action／url／folder 算出目標（變數替換）與固定按鈕字元
 hooks/pane.tsx               VS Code 的 Pane：何時自動打開、使用者關掉後不再打開、Pane 裡畫什麼
 hooks/elements/index.ts      元素組的集合點：loadElements（併成一張元素表）、trackElements（各組 hook 與唯一的 turn.step、turn.complete hook）、startElements（session.start 時各組要做的事）
@@ -252,7 +254,7 @@ hooks/elements/cache.ts      快取倒數（cache_countdown）：記下主對話
 hooks/elements/git.ts        git 這組元素；也匯出 readGitInfo($)／GitInfo 給動作按鈕取 {repo_root} 等變數
 types/index.d.ts             $.state 的型別宣告
 tsconfig.json                strict 型別檢查設定（含 engine 產生的 .claude-plugin/types/）
-tests/helper.tsx             測試共用：假的 engine（含假 git、open、clock、HOME、共用設定檔與 defaults.json 的副本 DEFAULTS）、掛載提示框上方的狀態列與 Pane、讀出每個 row 的文字（rowTexts）與每段的顏色（textColors）
+tests/helper.tsx             測試共用：假的 engine（含假 git、open、clock、HOME、共用設定檔）、手寫的預期顏色 COLORS、掛載提示框上方的狀態列與 Pane、讀出每個 row 的文字（rowTexts）與每段的顏色（textColors）
 tests/actions.test.ts        動作與按鈕的測試
 tests/cache.test.ts          快取倒數的測試
 tests/core.test.ts           共用核心的測試
@@ -298,10 +300,10 @@ bunx -p typescript@5.6.3 tsc -p ./claude/statusline-mod
 開 session，在 `/config` 切換 `statusline-mod.show_on_desktop`（或其他開關），確認狀態列立即消失／出現；
 若沒有立即生效，重開 session 後應生效，並把〈設定：介面開關〉的生效時機改成「需重開 session」。這會寫入自己的 `~/.claude/settings.json`。
 
-測試 kit 只能 import mod 目錄內的程式檔，不能讀 JSON 或真的檔案，所以 `tests/helper.tsx` 放著
-`defaults.json` 的副本（`DEFAULTS`）；改了正式檔案要跟著改副本。
+engine 與測試 kit 只載入程式檔（`.ts` 等），不能 import JSON，所以預設設定寫成 `hooks/defaults.ts`，
+mod 與測試都 import 同一份。測試斷言用的預期顏色（`tests/helper.tsx` 的 `COLORS`）刻意手寫，不從它推。
 
 ## 來源
 
-從 dotfiles 的 Mod 狀態列（`claude/claude-mod/plugins/statusline/`）照搬，畫面不變；只把顏色檔改成 plugin 內附的
-`colors.json`（預設值等於經典狀態列當時的 `colors.json`），不再往上讀經典狀態列的目錄。0.2.0 起設定改放共用設定檔，顏色併入 `defaults.json` 的 `colors`。
+從 dotfiles 的 Mod 狀態列（`claude/claude-mod/plugins/statusline/`）照搬，畫面不變，預設色等於經典狀態列當時的
+`colors.json`，不讀經典狀態列的目錄。0.2.0 起設定改放共用設定檔，預設值（含顏色）在 `hooks/defaults.ts`。
