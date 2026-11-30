@@ -7,10 +7,9 @@ import { loadSettings, logOnce } from './config'
 import { loadElements } from './elements'
 
 // 一個佔位（模板裡的 `{名稱}`）的值。
-// text：顯示的文字；color：取色用的 設定 colors 的 key（例如 'warn'、'branch'）；
-// key：元素 `color` 寫成物件時查覆寫色用的部位名稱，不寫時同 color（effort 用等級名稱，例如 'high'）；
-// bold：是否粗體。
-export type Value = { text: string; color: string; key?: string; bold?: boolean }
+// text：顯示的文字；color：取色用的 key（見 colorSource，例如 'warn'、'staged'、'branch'）；bold：是否粗體；
+// free：用等級色但不是門檻數值（effort），元素的 color 仍會改它。
+export type Value = { text: string; color: string; bold?: boolean; free?: boolean }
 
 // 一個元素的各個佔位：佔位名稱 → 值。值是 null 代表這個佔位沒有資料，模板裡用到它的那一段整段不畫。
 export type Values = Record<string, Value | null>
@@ -34,15 +33,21 @@ export type ElementOptions = {
 // elements：元素名稱 → 元素設定。
 type SurfaceConfig = { surface: string; rows: unknown[][]; elements: Record<string, unknown> }
 
-// 顏色表：設定 colors 的 key → hex 色碼。
-type Colors = Record<string, string>
+// 畫出來的一小段文字。color：設定裡寫的色碼（還沒檢查，可能是任何值）；source：它在設定裡的路徑（log 用）；
+// fixed：門檻數值與 git 計數，元素的 color 不改它。
+type Part = { text: string; color: unknown; source: string; fixed: boolean; bold?: boolean }
 
-// 畫出來的一小段文字。color：已查好的 hex 色碼（查不到時 undefined，不上色）；key：覆寫用的部位名稱。
-type Part = { text: string; color: string | undefined; key: string; bold?: boolean }
+// 檢查過色碼、可以畫的一段：color 不合法時 undefined（不上色）。
+type CheckedPart = { text: string; color: string | undefined; bold?: boolean }
 
 const SEPARATOR = '|'
-// 依門檻變色的數值所用的部位名稱；元素 `color` 寫單一字串時，這些部位不跟著改（仍依門檻）。
+// 全域 colors 的 key：等級色與標籤色。
+const GLOBAL_KEYS = new Set(['ok', 'warn', 'crit', 'label'])
+// 依門檻變色的等級；元素 `color` 不改這些段（仍依等級）。
 const THRESHOLD_KEYS = new Set(['ok', 'warn', 'crit'])
+// file_changes 計數的 git 狀態色 key；顏色取自 elements.file_changes.statusColors，元素 `color` 不改這些段。
+const STATUS_KEYS = new Set(['staged', 'modified', 'untracked', 'added', 'deleted'])
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 // 模板裡的佔位寫法 `{名稱}`。
 const PLACEHOLDER = /\{(\w+)\}/g
 
@@ -103,22 +108,28 @@ function fillSegments(segments: string[], values: Values): Value[] {
   return out.filter(value => value.text !== '')
 }
 
-// 套用元素的 color 覆寫。
-// 字串：門檻部位（ok/warn/crit）以外全部改成這個顏色，所以門檻元素只改標籤、數值仍依門檻；
-// 物件：依每段的部位名稱取對應顏色，沒寫到的部位保留預設色；其他值忽略。
-// 輸入：畫出的幾段文字、設定檔的 color；回傳：套好顏色的新陣列。
-function applyColor(parts: Part[], color: unknown): Part[] {
-  if (typeof color === 'string') {
-    // map 的閉包：輸入一段；回傳門檻部位原樣、其他部位換成 color 的新段。
-    return parts.map(part => (THRESHOLD_KEYS.has(part.key) ? part : { ...part, color }))
+// 取物件的某個欄位；不是物件時回傳 undefined。輸入：值、欄位名稱；回傳：欄位值。
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
+}
+
+// 查一個佔位的顏色在設定裡的位置：等級色與 label 用全域 colors；git 狀態用 elements.file_changes.statusColors；
+// 其他 key 是元素名稱，用那個元素的 color（例如 model_with_effort 的模型名稱用 model 的 color）。
+// 輸入：取色用的 key、全域 colors、所有元素設定；回傳：[設定裡寫的值, 它的路徑]。
+function colorSource(key: string, colors: Record<string, unknown>, elements: Record<string, unknown>): [unknown, string] {
+  if (GLOBAL_KEYS.has(key)) return [colors[key], `colors.${key}`]
+  if (STATUS_KEYS.has(key)) {
+    return [field(field(elements.file_changes, 'statusColors'), key), `elements.file_changes.statusColors.${key}`]
   }
-  if (typeof color !== 'object' || color === null) return parts
-  const byKey = color as Record<string, unknown>
-  // map 的閉包：輸入一段；回傳依它的部位名稱查到覆寫色（有寫才換）的新段。
-  return parts.map(part => {
-    const override = byKey[part.key]
-    return typeof override === 'string' ? { ...part, color: override } : part
-  })
+  return [field(elements[key], 'color'), `elements.${key}.color`]
+}
+
+// 套用元素的 color：只有字串生效，門檻數值與 git 計數以外的段全部改成這個顏色；其他值（含舊的 color 物件）忽略。
+// 輸入：畫出的幾段文字、設定檔的 color、元素名稱；回傳：套好顏色的新陣列。
+function applyColor(parts: Part[], color: unknown, name: string): Part[] {
+  if (typeof color !== 'string') return parts
+  // map 的閉包：輸入一段；回傳 fixed 的段原樣、其他段換成 color 的新段。
+  return parts.map(part => (part.fixed ? part : { ...part, color, source: `elements.${name}.color` }))
 }
 
 // 收合分隔符號：刪掉row 頭、row 尾的分隔符號，連續的只留一個。
@@ -135,44 +146,51 @@ function collapseSeparators<T>(items: (T | typeof SEPARATOR)[]) {
 
 // 一個要畫的元素：parts 是文字段；action 是動作（沒有時 null）；
 // key 是它的按鈕 key，用設定檔裡的row 號與位置組成（action-row-位置），元素隱藏或重繪後也不會跟別的按鈕撞號。
-type DrawnElement = { parts: Part[]; action: Action | null; key: string }
+type DrawnElement = { parts: CheckedPart[]; action: Action | null; key: string }
 
 // 把設定檔的每個 row畫成 tree：外層直向 Box，每個 row 是一個 key 為 row-N 的橫向 Box；
 // 每個元素是一個 Text，裡面每段（字面文字、佔位）各是一個帶顏色的 Text；
 // 有動作的元素在文字後面接一個 plain Button（label 是按鈕字元），按下時 `open` 目標。
-// 輸入：$、這次 ui.render 的 e（決定用哪個介面的元素表）、這個介面的設定（排與模板）、元素表、顏色表（讀不到時 null）；
+// 輸入：$、這次 ui.render 的 e（決定用哪個介面的元素表）、這個介面的設定（排與模板）、元素表、全域 colors；
 // 回傳：tree；所有 row 都空了時回傳 null（呼叫端交給 next(e)，什麼都不畫）。
 export async function drawRows(
   $: EngineInterface,
   e: RenderInput,
   config: SurfaceConfig,
   table: ElementTable,
-  colors: Colors,
+  colors: Record<string, unknown>,
 ) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const vars = await loadActionVars($)
 
-  // 把一個值查成畫得出來的一段：color 依顏色表查 hex，colors 缺這個 key 時寫 log、這段不上色。
-  // 輸入：值；回傳：一段文字。
+  // 把一個值查成一段：依 colorSource 找到設定裡的色碼（還沒檢查）。輸入：值；回傳：一段文字。
   const toPart = (value: Value): Part => {
-    const color = colors[value.color]
-    if (color === undefined) logOnce($, `colors 缺少 "${value.color}"，那段不上色`)
-    return { text: value.text, color, key: value.key ?? value.color, bold: value.bold }
+    const [color, source] = colorSource(value.color, colors, config.elements)
+    const fixed = !value.free && (THRESHOLD_KEYS.has(value.color) || STATUS_KEYS.has(value.color))
+    return { text: value.text, color, source, fixed, bold: value.bold }
+  }
+
+  // 檢查色碼：不是 #RRGGBB 時寫一行指出設定路徑的 log（同樣的只寫一次），這段不上色。
+  // 輸入：一段；回傳：可以畫的一段。
+  const check = (part: Part): CheckedPart => {
+    if (typeof part.color === 'string' && HEX_COLOR.test(part.color)) return { text: part.text, color: part.color, bold: part.bold }
+    logOnce($, `${part.source} 的色碼 ${JSON.stringify(part.color)} 不是 #RRGGBB，那段不上色`)
+    return { text: part.text, color: undefined, bold: part.bold }
   }
 
   // 算出一個元素要畫的文字段：不認得的名稱畫成 crit 色的 `?名稱`，沒資料回傳 null。
   // 模板取 TEMPLATES 裡固定的那一份（設定的 formats 與元素 format 一律不看）。
   // 輸入：元素名稱、它的元素設定；回傳：套好顏色的文字段，或 null。
-  const renderElement = (name: string, options: ElementOptions): Part[] | null => {
+  const renderElement = (name: string, options: ElementOptions): CheckedPart[] | null => {
     const render = table[name]
-    if (render === undefined) return [toPart({ text: `?${name}`, color: 'crit' })]
+    if (render === undefined) return [check(toPart({ text: `?${name}`, color: 'crit' }))]
     const values = render()
     if (values === null) return null
     // 元素表有、TEMPLATES 漏寫是 plugin bug：退回各佔位各一段，至少畫得出數值。
     // map 的閉包：輸入佔位名稱；回傳只含這個佔位的一段模板 `{名稱}`。
     const segments = TEMPLATES[name] ?? Object.keys(values).map(key => `{${key}}`)
     const parts = fillSegments(segments, values).map(toPart)
-    return parts.length === 0 ? null : applyColor(parts, options.color)
+    return parts.length === 0 ? null : applyColor(parts, options.color, name).map(check)
   }
 
   const rows = []
@@ -187,7 +205,7 @@ export async function drawRows(
       // 排裡不是字串的項目：當成不認得的元素畫 crit 色的 `?`，並指出是哪一排哪一個。
       if (typeof item !== 'string') {
         logOnce($, `rows.${config.surface} 第 ${rowIndex + 1} 排第 ${itemIndex + 1} 個不是元素名稱，畫成 ?`)
-        items.push({ parts: [toPart({ text: '?', color: 'crit' })], action: null, key })
+        items.push({ parts: [check(toPart({ text: '?', color: 'crit' }))], action: null, key })
         continue
       }
       const raw = config.elements[item]
@@ -258,8 +276,6 @@ export async function drawStatusline($: EngineInterface, e: RenderInput, options
   const settings = await loadSettings($)
   const rows = settings.rows[e.surface]
   if (rows === undefined) return null
-  // filter 的閉包：輸入 [key, 值]；回傳值是不是字串（不是字串的顏色當成沒寫）。
-  const colors = Object.fromEntries(Object.entries(settings.colors).filter(([, color]) => typeof color === 'string'))
   const config = { surface: e.surface, rows, elements: settings.elements }
-  return drawRows($, e, config, await loadElements($), colors as Colors)
+  return drawRows($, e, config, await loadElements($), settings.colors)
 }

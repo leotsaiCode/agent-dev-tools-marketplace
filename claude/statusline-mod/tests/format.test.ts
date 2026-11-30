@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { ALL_ON, everySurface, COLORS, fakeEngine, mountStatusline, rowTexts, sendEffort, SURFACES, textColors } from './helper'
 
-test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合併後的 colors 讀，不認得的元素用 crit 色', { options: ALL_ON }, async ($, on) => {
+test('給定 colors 覆寫等級色與 label（並寫了不再認得的 model），當畫狀態列，則所有元素一起換色、model 色不變，不認得的元素用 crit 色', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
       ...everySurface([['model', '|', 'effort', 'no_such']]),
@@ -17,7 +17,7 @@ test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
     expect(await textColors(ui)).toEqual([
-      ['Opus 4.5', '#123456'],
+      ['Opus 4.5', COLORS.model],
       ['|', undefined],
       ['[', '#abcdef'],
       ['high', '#fedcba'],
@@ -28,9 +28,13 @@ test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合
   }
 })
 
-test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用到它的段不上色、同一個 key 只寫一行 log', { options: ALL_ON }, async ($, on) => {
+test('給定色碼不是合法的 #RRGGBB，當畫狀態列，則只有用到它的段不上色、同一個色碼只寫一行 log', { options: ALL_ON }, async ($, on) => {
   const { logs } = fakeEngine(on, {
-    config: { ...everySurface([['model', '|', 'model', 'effort']]), colors: { model: 42 } },
+    config: {
+      ...everySurface([['model', '|', 'model', 'effort']]),
+      colors: { warn: '#12345' },
+      elements: { model: { color: 'orange' } },
+    },
   })
   await sendEffort($, 'high')
 
@@ -41,12 +45,15 @@ test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用
       ['|', undefined],
       ['Opus 4.5', undefined],
       ['[', COLORS.label],
-      ['high', COLORS.warn],
+      ['high', undefined],
       [']', COLORS.label],
     ])
     await ui.unmount()
   }
-  expect(logs).toEqual(['statusline: colors 缺少 "model"，那段不上色'])
+  expect(logs).toEqual([
+    'statusline: elements.model.color 的色碼 "orange" 不是 #RRGGBB，那段不上色',
+    'statusline: colors.warn 的色碼 "#12345" 不是 #RRGGBB，那段不上色',
+  ])
 })
 
 test('給定設定寫了 formats 與元素 format，當畫狀態列，則照固定模板畫：沒資料的段整段不畫、段間補一個空白、不寫 log', { options: ALL_ON }, async ($, on) => {
@@ -86,7 +93,7 @@ test('給定設定寫了 formats 與元素 format，當畫狀態列，則照固�
   expect(logs).toEqual([])
 })
 
-test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改字面文字、數值仍依門檻，物件可各自覆寫 ok/warn/crit/label', { options: ALL_ON }, async ($, on) => {
+test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改字面文字、數值仍依門檻，color 物件不生效', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
       ...everySurface([['five_hour'], ['seven_day']]),
@@ -113,9 +120,9 @@ test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改�
       ['5h ', '#0000ff'],
       ['65', COLORS.warn],
       ['%', '#0000ff'],
-      ['7d ', '#ffffff'],
-      ['90', '#ff0000'],
-      ['%', '#ffffff'],
+      ['7d ', COLORS.label],
+      ['90', COLORS.crit],
+      ['%', COLORS.label],
     ])
     await ui.unmount()
   }

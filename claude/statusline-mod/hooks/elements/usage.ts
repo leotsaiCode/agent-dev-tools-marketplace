@@ -75,7 +75,7 @@ function rateLimitValues(limit: SessionRateLimit | undefined, now: number, thres
 
 // 百分比的佔位值（不含 `%`，`%` 寫在模板裡）並依門檻挑色。方向由元素決定、不可設定：
 // 越高越糟時 ≥ crit 為 crit、≥ warn 為 warn；越低越糟時 ≤ crit 為 crit、≤ warn 為 warn；其餘 ok。
-// 輸入：0–100 的百分比、門檻、是否越高越糟；回傳：值（例如 `42`），color 是 ok/warn/crit，color 物件用同名 key 覆寫。
+// 輸入：0–100 的百分比、門檻、是否越高越糟；回傳：值（例如 `42`），color 是 ok/warn/crit。
 function thresholdValue(percent: number, { warn, crit }: Thresholds, isHigherWorse: boolean): Value {
   const text = percent.toFixed(0)
   // 這個百分比是否已到某個切點。輸入：切點；回傳：是否到了。

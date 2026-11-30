@@ -52,7 +52,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
         ["cost", "session_duration"]
       ]
     },
-    "colors": { "model": "#ffffff" },
+    "colors": { "warn": "#ffaa00" },
     "elements": {
       "branch": { "action": true }
     }
@@ -68,9 +68,9 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 - `rows`：以介面名稱為鍵，值是該介面的排；每一排是依序列出元素名稱的陣列。
   畫在哪個介面就用那個介面的排（看的是這次畫在哪裡，不是 session 從哪裡開的）。介面開關（見〈設定：介面開關〉）開著且有排才畫。
   預設已寫好 `terminal` 的排，但 `show_on_terminal` 預設關；要畫就把它打開。
-- `colors`：顏色表（見〈顏色來源〉）。
+- `colors`：全域的等級色與標籤色（見〈顏色〉）。
 - `elements`：元素名稱 → 該元素的設定 `{"color": ..., "action": true, "url": "..."}`
-  （`color` 見〈color 覆寫〉，`thresholds` 見〈門檻〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
+  （`color` 與 `file_changes` 的 `statusColors` 見〈顏色〉，`thresholds` 見〈門檻〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
   同一個元素放在多排時設定相同。
 - 文字模板固定在程式裡（見〈元素清單〉），不能改；寫了 `formats` 或 `elements.<名稱>.format` 也不影響畫面。
 - `cache_ttl_minutes`（`{"subscription": 60, "api_key": 5}`）與 `cache_warn_minutes`（`5`）：`cache_countdown` 的快取壽命與提醒門檻（分鐘）。
@@ -90,18 +90,24 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 - 舊的 plugin 目錄 `statusline.json`、`<介面>_rows` 鍵與 `colors.json` 已不再讀取。
 
 
-### color 覆寫
+### 顏色
 
-每一段（字面文字或佔位）都有一個部位名稱：字面文字是 `label`，佔位是它在 `colors` 裡的 key
-（例如 `model`、`branch`、`staged`），門檻數值是 `ok`／`warn`／`crit`，effort 是等級名稱（`low`／`medium`／`high`／`xhigh`／`max`）。
+預設色都寫在 `defaults.json`，程式裡沒有寫死色碼。每一段（字面文字或佔位）的顏色依下列規則決定：
 
-| 寫法 | 例子 | 效果 |
+| 段落 | 顏色來源 | 預設 |
 | --- | --- | --- |
-| 字串 | `"model": {"color": "#ffffff"}` | 整個元素（字面文字與佔位）都改成這個顏色 |
-| 字串（門檻元素） | `"five_hour": {"color": "#ffffff"}` | 只改字面文字（標籤），數值仍依門檻變色 |
-| 物件 | `"context_used_percentage": {"color": {"warn": "#ffff00", "label": "#ffffff"}}` | 只改寫到的部位，其餘保留預設色 |
+| 門檻數值（`context_used_percentage`、`five_hour`、`seven_day`、`cache_hit_rate`、`cache_countdown`） | 全域 `colors.ok`／`warn`／`crit`（**等級**色） | `#93AD7E`／`#de8536`／`#d23a3a` |
+| `file_changes` 的計數 | `elements.file_changes.statusColors` 的 `staged`／`modified`／`untracked`／`added`／`deleted`（**git 狀態色**，五鍵獨立） | `#00a000`／`#c4a000`／`#5fe611`／`#00a000`（同 staged）／`#d23a3a`（同 crit） |
+| `effort` 的等級 | low 用 `label`、medium 用 `ok`、high 用 `warn`、xhigh／max 用 `crit` | |
+| `{model}`（含 `model_with_effort` 裡的） | `elements.model.color` | `#D97857` |
+| 其他（標籤文字與一般值） | `elements.<名稱>.color`，沒寫就用全域 `colors.label` | `label` 是 `#8c9099`；`branch` 是 `#00bcd4`、`cost` 是 `#af5fff` |
 
-門檻元素是 `context_used_percentage`、`five_hour`、`seven_day`、`cache_hit_rate`、`cache_countdown`。
+- 改全域 `colors`（只有 `ok`、`warn`、`crit`、`label` 四個 key）會讓所有元素一起換色；`?名稱`、`expired` 也用 `crit`。
+- `elements.<名稱>.color` 是單一色碼字串，只改該元素的標籤文字與一般值（含 effort 等級）；門檻數值仍依等級上色、
+  `file_changes` 的計數仍用 git 狀態色。例：`"five_hour": {"color": "#ffffff"}` 只改 `5h `、`%` 等字面文字。
+- 舊的 color 物件逐部位覆寫（例如 `{"color": {"warn": "#ffff00"}}`）與 `colors` 裡的 `model`、`branch`、`cost`、
+  `staged` 等 key 已移除，寫了也不生效。
+- 色碼不是合法的 `#RRGGBB`：只有用到它的那段不上色，寫一行指出設定路徑的 log（同一個色碼只寫一次）。
 
 ### 門檻（`thresholds`）
 
@@ -114,22 +120,6 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 
 例如 `"five_hour": {"thresholds": {"warn": 50, "crit": 90}}`。切點不是數字（或 `thresholds` 不是物件）時，
 那個切點用預設並寫一行指名欄位的 log。`cache_countdown` 不用 `thresholds`，它看的是 `cache_ttl_minutes` 與 `cache_warn_minutes`（分鐘）。
-
-### 顏色來源（`colors`）
-
-預設色寫在 `defaults.json` 的 `colors`，程式裡沒有寫死色碼；在共用設定檔的 `colors` 寫幾個 key 就只換那幾個。
-
-| key | 用在 |
-| --- | --- |
-| `ok`／`warn`／`crit` | 門檻數值的三個等級；`crit` 也用在 `?名稱`、`expired`、`file_changes` 的 `{deleted}` |
-| `label` | 字面文字與名稱類佔位 |
-| `model` | `{model}` |
-| `branch` | `{branch}` |
-| `cost` | `{usd}` |
-| `staged`／`modified`／`untracked` | `file_changes` 的計數（`{added}` 用 `staged`） |
-
-- 某個 key 不是字串：只有用到它的那段不上色，寫一行 log（同一個 key 只寫一次）。
-- 元素的 `color` 覆寫不受影響，照樣生效。
 
 ### 動作與按鈕
 
@@ -197,7 +187,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 | `remote_repo_name` | `{remote_repo}`（`label`）：origin 網址最後一段 | `"{remote_repo}"` | `my-dotfiles` | 沒有 origin 時隱藏 |
 | `branch` | `{branch}`（`branch`） | `"{branch}"` | `main`；detached 時 `HEAD` | 不在 repo 時隱藏 |
 | `no_git` | 無 | `"(no git)"` | `(no git)` | 在 repo 裡時隱藏（只在不在 repo 時出現，經典狀態列的 `(no git)`） |
-| `file_changes` | `{staged}`、`{modified}`、`{untracked}`（各自同名色）、`{added}`（新增檔，staged 色）、`{deleted}`（刪除檔，crit 色）；color 物件的 key 用佔位名稱 | `["●{staged}", "~{modified}", "?{untracked}", "+{added}", "-{deleted}"]` | `●2 ~1 ?3 +1 -2` | 數量 0 的段不畫，全是 0 就隱藏。新增／刪除依 git 狀態碼 A／D 計數，staged 或工作目錄任一邊是就算一個；這些檔案同時也算在 staged／modified 裡 |
+| `file_changes` | `{staged}`、`{modified}`、`{untracked}`、`{added}`（新增檔）、`{deleted}`（刪除檔），各用 `statusColors` 的同名色 | `["●{staged}", "~{modified}", "?{untracked}", "+{added}", "-{deleted}"]` | `●2 ~1 ?3 +1 -2` | 數量 0 的段不畫，全是 0 就隱藏。新增／刪除依 git 狀態碼 A／D 計數，staged 或工作目錄任一邊是就算一個；這些檔案同時也算在 staged／modified 裡 |
 | `context_used_percentage` | `{percent}`（門檻色） | `"Ctx {percent}%"` | `Ctx 42%` | context 還沒有讀數時隱藏 |
 | `context_tokens` | `{tokens}`（`label`） | `"({tokens} input tokens)"` | `(4.5k input tokens)` | 同上 |
 | `cost` | `{usd}`（`cost`，小數四位） | `"${usd}"` | `$0.1234` | session 沒有花費紀錄時隱藏 |
@@ -252,7 +242,7 @@ defaults.json                預設設定（排、顏色、元素設定、快取
 hooks/hooks.json             指向 register.tsx
 hooks/register.tsx           進入點：收到 userConfig（介面開關）並傳下去；呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
 hooks/config.ts              設定的唯一入口：讀 defaults.json 與共用設定檔的 statusline-mod 段、檢查欄位型別、深層合併；logOnce
-hooks/core.tsx               共用核心：固定的文字模板（TEMPLATES）、color 覆寫、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
+hooks/core.tsx               共用核心：固定的文字模板（TEMPLATES）、顏色解析（等級色、git 狀態色、元素 color）、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
 hooks/actions.ts             動作：action／url／folder 算出目標（變數替換）與固定按鈕字元
 hooks/pane.tsx               VS Code 的 Pane：何時自動打開、使用者關掉後不再打開、Pane 裡畫什麼
 hooks/elements/index.ts      元素組的集合點：loadElements（併成一張元素表）、trackElements（各組 hook 與唯一的 turn.step、turn.complete hook）、startElements（session.start 時各組要做的事）
@@ -276,7 +266,7 @@ tests/pane.test.ts           VS Code Pane 的測試
 新增一組元素只要「新檔案 + `elements/index.ts`」（`register.tsx` 不用改）：
 
 1. 在 `hooks/elements/` 加一個檔案，匯出 `loadXxxElements($)`（先取好資料，回傳
-   「名稱 → 回傳佔位值的函式」的表；佔位值帶 `colors` 的 key，不寫色碼），並在 `hooks/core.tsx` 的
+   「名稱 → 回傳佔位值的函式」的表；佔位值帶取色用的 key（等級、git 狀態或元素名稱），不寫色碼），並在 `hooks/core.tsx` 的
    `TEMPLATES` 加上它的模板；要跟著 engine 事件更新資料時，再匯出 `trackXxx(on)`
    或給共用 hook 呼叫的函式。
 2. `elements/index.ts`：`loadElements` 加一行展開它；有 `trackXxx` 就在 `trackElements` 加一行；

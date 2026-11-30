@@ -46,11 +46,11 @@ export async function recordEffort($: EngineInterface, e: TurnStepInput) {
 
 // 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。
 // 輸入：$；回傳：model、effort、model_with_effort 三個元素；佔位 {model}（粗體、model 色）與
-// {effort}（等級名稱，依等級取色，color 物件用等級名稱覆寫；還沒有資料時是 null）。
+// {effort}（等級名稱，依等級取色，但不是門檻數值，元素 color 也會改它；還沒有資料時是 null）。
 export async function loadModelElements($: EngineInterface): Promise<ElementTable> {
   const model: Value = { text: prettyModelName(await $.session.model()), color: 'model', bold: true }
   const level = await read($, effortLevel)
-  const effort: Value | null = level === null ? null : { text: level, color: effortColor(level), key: level }
+  const effort: Value | null = level === null ? null : { text: level, color: effortColor(level), free: true }
 
   return {
     // 模型名稱。輸入：無；回傳：{model}，一律有值。
