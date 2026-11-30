@@ -55,7 +55,11 @@ export const DEFAULTS = {
     cost: '#af5fff',
   },
   elements: {
-    cost: { color: '#af5fff', action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
+    current_dir: { action: true, folder: '{current_dir}' },
+    repo_name: { action: true, folder: '{repo_root}' },
+    remote_repo_name: { action: true, url: '{remote_url}' },
+    branch: { action: false, url: '{remote_url}/tree/{branch}' },
+    cost: { color: '#af5fff', action: false, url: 'https://console.anthropic.com/settings/cost' },
   },
   cache_ttl_minutes: { subscription: 60, api_key: 5 },
   cache_warn_minutes: 5,
@@ -85,8 +89,8 @@ export const DEFAULTS = {
 // 預設顏色（DEFAULTS.colors），斷言顏色時用。
 export const COLORS = DEFAULTS.colors
 
-// 拿掉預設設定給 cost 的單一顏色與按鈕的 elements 片段（color 物件不寫任何部位 = 不覆寫），測 cost 本身的格式與顏色時用。
-export const PLAIN_COST = { cost: { color: {}, action_type: 0 } }
+// 拿掉預設設定給 cost 的單一顏色的 elements 片段（color 物件不寫任何部位 = 不覆寫），測 cost 本身的格式與顏色時用。
+export const PLAIN_COST = { cost: { color: {} } }
 
 // 假 engine 的選項。
 // config：共用設定檔裡 `statusline-mod` 那一段；給了就寫成 { "statusline-mod": config } 的共用設定檔。

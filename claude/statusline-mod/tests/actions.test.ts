@@ -10,9 +10,10 @@ const REPO = {
   status: '# branch.head feature/x\n',
 }
 
-test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元素各有按鈕（branch 預設沒有），open 收到對應目標', async ($, on) => {
+test('給定預設設定，當畫狀態列並按下按鈕，則 current_dir、repo_name、remote_repo_name 各有按鈕（branch、cost 預設關），open 收到對應目標', async ($, on) => {
   const { opened } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'model']]) },
+    config: { surfaces: ALL_ON, ...everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'cost', 'model']]) },
+    usage: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } },
     cwd: '/work/my-dotfiles/claude',
     repo: REPO,
   })
@@ -20,7 +21,7 @@ test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元�
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
     expect(await rowTexts(ui)).toEqual([
-      'claude 📁 my-dotfiles 📁 my-dotfiles ↗ feature/x Opus 4.5',
+      'claude 📁 my-dotfiles 📁 my-dotfiles ↗ feature/x $0.5000 Opus 4.5',
     ])
     for (const button of await ui.findAll({ type: 'Button' })) {
       await ui.press({ key: button.key ?? '' })
@@ -35,34 +36,57 @@ test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元�
   }
 })
 
-test('給定設定檔寫了 action、action_type、button，當畫狀態列並按下按鈕，則覆寫內建預設、換掉按鈕字元並替換變數', async ($, on) => {
+test('給定 branch、cost 只寫 action: true，當畫狀態列並按下按鈕，則用預設設定裡的目標（分支頁、帳單頁）', async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([['branch', 'repo_name', 'current_dir', 'cost', 'model']]),
-      elements: {
-        branch: { action_type: 1, action: '{remote_url}/pulls' },
-        repo_name: { action_type: 1, button: '*' },
-        current_dir: { action_type: 0 },
-        cost: { action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
-        model: { action_type: 2, action: '{repo_root}/docs/{branch}' },
-      },
+      ...everySurface([['branch', 'cost']]),
+      elements: { branch: { action: true }, cost: { action: true } },
     },
     usage: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } },
+    repo: REPO,
+  })
+
+  for (const surface of SURFACES) {
+    const ui = await mountStatusline($, surface)
+    expect(await rowTexts(ui)).toEqual(['feature/x ↗ $0.5000 ↗'])
+    for (const button of await ui.findAll({ type: 'Button' })) {
+      await ui.press({ key: button.key ?? '' })
+    }
+    expect(opened).toEqual([
+      ['open', 'https://github.com/leotsaiCode/my-dotfiles/tree/feature/x'],
+      ['open', 'https://console.anthropic.com/settings/cost'],
+    ])
+    opened.length = 0
+    await ui.unmount()
+  }
+})
+
+test('給定設定檔寫了 action、url、folder，當畫狀態列並按下按鈕，則 url 優先於 folder、按鈕字元依目標種類、替換變數、action: false 關掉預設', async ($, on) => {
+  const { opened } = fakeEngine(on, {
+    config: {
+      surfaces: ALL_ON,
+      ...everySurface([['branch', 'repo_name', 'current_dir', 'model']]),
+      elements: {
+        branch: { action: true, url: '{remote_url}/pulls' },
+        repo_name: { url: '{remote_url}', folder: '{repo_root}' },
+        current_dir: { action: false },
+        model: { action: true, folder: '{repo_root}/docs/{branch}' },
+      },
+    },
     cwd: '/work/my-dotfiles/claude',
     repo: REPO,
   })
 
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['feature/x ↗ my-dotfiles * claude $0.5000 ↗ Opus 4.5 📁'])
+    expect(await rowTexts(ui)).toEqual(['feature/x ↗ my-dotfiles ↗ claude Opus 4.5 📁'])
     for (const button of await ui.findAll({ type: 'Button' })) {
       await ui.press({ key: button.key ?? '' })
     }
     expect(opened).toEqual([
       ['open', 'https://github.com/leotsaiCode/my-dotfiles/pulls'],
-      ['open', '/work/my-dotfiles'],
-      ['open', 'https://console.anthropic.com/settings/cost'],
+      ['open', 'https://github.com/leotsaiCode/my-dotfiles'],
       ['open', '/work/my-dotfiles/docs/feature/x'],
     ])
     opened.length = 0
@@ -70,35 +94,39 @@ test('給定設定檔寫了 action、action_type、button，當畫狀態列並�
   }
 })
 
-test('給定沒有動作、類型不認得、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕', async ($, on) => {
+test('給定 action 不是 true、沒有 url 也沒有 folder、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕也不寫 log', async ($, on) => {
   const options = { config: {} as unknown, repo: { root: '/work/app', status: '# branch.head main\n' } }
-  fakeEngine(on, options)
+  const { logs } = fakeEngine(on, options)
 
-  // model 的三種無效動作：沒有類型、類型不認得、目標空白（每個元素只能有一份設定，所以逐一換掉重畫）。
+  // model 的幾種無效動作（每個元素只能有一份設定，所以逐一換掉重畫）。
   for (const model of [
-    { action: 'https://example.com' },
-    { action_type: 3, action: 'https://example.com' },
-    { action_type: 1, action: '  ' },
+    { url: 'https://example.com' },
+    { action: 'yes', url: 'https://example.com' },
+    { action: true },
+    { action: true, url: '  ' },
+    { action: true, url: 42, folder: 7 },
   ]) {
     options.config = {
       surfaces: ALL_ON,
-      ...everySurface([['branch', 'repo_name', 'model', 'model', 'model', 'no_such']]),
+      ...everySurface([['branch', 'repo_name', 'model', 'no_such']]),
       elements: {
-        repo_name: { action: '{remote_url}/pulls' },
+        branch: { action: true },
+        repo_name: { action: true, folder: '', url: '{remote_url}/pulls' },
         model,
-        no_such: { action_type: 1, action: 'https://example.com' },
+        no_such: { action: true, url: 'https://example.com' },
       },
     }
     for (const surface of SURFACES) {
       const ui = await mountStatusline($, surface)
-      expect(await rowTexts(ui)).toEqual(['main app Opus 4.5 Opus 4.5 Opus 4.5 ?no_such'])
+      expect(await rowTexts(ui)).toEqual(['main app Opus 4.5 ?no_such'])
       expect(await ui.findAll({ type: 'Button' })).toEqual([])
       await ui.unmount()
     }
   }
+  expect(logs).toEqual([])
 })
 
-test('給定前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，按得到同一個', async ($, on) => {
+test('給定同一元素在多排且前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，多排的動作相同', async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
@@ -117,9 +145,10 @@ test('給定前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的
       expect(await rowTexts(ui)).toEqual(['src 📁', 'app 📁 | src 📁'])
       const keys = (await ui.findAll({ type: 'Button' })).map(button => button.key)
       expect(keys).toEqual(['action-0-2', 'action-1-0', 'action-1-2'])
-      await ui.press({ key: 'action-1-0' })
+      await ui.press({ key: 'action-0-2' })
+      await ui.press({ key: 'action-1-2' })
       await ui.unmount()
     }
   }
-  expect(opened).toEqual(Array(SURFACES.length * 2).fill(['open', '/work/app']))
+  expect(opened).toEqual(Array(SURFACES.length * 4).fill(['open', '/work/app/src']))
 })

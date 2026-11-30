@@ -33,7 +33,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
     },
     "colors": { "model": "#ffffff" },
     "elements": {
-      "branch": { "action_type": 1, "action": "{remote_url}/pulls" }
+      "branch": { "action": true }
     }
   }
 }
@@ -50,8 +50,8 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
   畫在哪個介面就用那個介面的排（看的是這次畫在哪裡，不是 session 從哪裡開的）。開關開著且有排才畫。
   預設已寫好 `terminal` 的排，但 `surfaces.terminal` 是 `false`；要畫就把它打開。
 - `colors`：顏色表（見〈顏色來源〉）。
-- `elements`：元素名稱 → 該元素的設定 `{"color": ..., "format": ..., "action_type": 1, "action": "...", "button": "..."}`
-  （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`action_type`／`action`／`button` 見〈動作與按鈕〉）。
+- `elements`：元素名稱 → 該元素的設定 `{"color": ..., "format": ..., "action": true, "url": "..."}`
+  （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
   同一個元素放在多排時設定相同。
 - `formats`：元素名稱 → 文字模板（見〈文字模板〉），所有介面共用一份。
 - `cache_ttl_minutes`（`{"subscription": 60, "api_key": 5}`）與 `cache_warn_minutes`（`5`）：`cache_countdown` 的快取壽命與提醒門檻（分鐘）。
@@ -115,14 +115,16 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 
 ### 動作與按鈕
 
-設了動作的元素，文字後面會多一個單一字元的按鈕；按下去執行 `open <目標>`（網址用預設瀏覽器、
-目錄用 Finder 打開）。沒有動作的元素不畫按鈕。
+`elements.<名稱>.action` 是 `true` 的元素，文字後面會多一個單一字元的按鈕；按下去執行 `open <目標>`
+（網址用預設瀏覽器、目錄用 Finder 打開）。`action` 不是 `true` 的元素不畫按鈕。
 
 | 欄位 | 說明 |
 | --- | --- |
-| `action_type` | `0` 或不寫：沒有動作；`1`：開網址（預設按鈕 `↗`）；`2`：用 Finder 開目錄（預設按鈕 `📁`）。其他值視為沒有動作 |
-| `action` | 要開的網址或目錄，可以用下列變數 |
-| `button` | 換掉按鈕字元，例如 `"*"` |
+| `action` | `true` 畫按鈕，`false`（或其他值）不畫 |
+| `url` | 要開的網址，按鈕 `↗`；可以用下列變數 |
+| `folder` | 要用 Finder 開的目錄，按鈕 `📁`；可以用下列變數。和 `url` 同時寫時以 `url` 為準 |
+
+按鈕字元固定，不能改。
 
 | 變數 | 值 |
 | --- | --- |
@@ -131,22 +133,21 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 | `{remote_url}` | origin 網址（SSH 已轉成 HTTPS） |
 | `{branch}` | 目前分支（detached 時是 `HEAD`） |
 
-內建預設動作（`elements.<名稱>` 寫的 `action`、`action_type`、`button` 逐欄覆寫；寫 `"action_type": 0` 就關掉）：
+預設設定（`elements.<名稱>` 逐鍵合併，寫 `"action": false` 就關掉、寫 `"action": true` 就打開）：
 
-| 元素 | 類型 | 目標 |
+| 元素 | `action` | 目標 |
 | --- | --- | --- |
-| `current_dir` | 2 | `{current_dir}` |
-| `repo_name` | 2 | `{repo_root}` |
-| `remote_repo_name` | 1 | `{remote_url}` |
+| `current_dir` | `true` | `folder`: `{current_dir}` |
+| `repo_name` | `true` | `folder`: `{repo_root}` |
+| `remote_repo_name` | `true` | `url`: `{remote_url}` |
+| `branch` | `false` | `url`: `{remote_url}/tree/{branch}` |
+| `cost` | `false` | `url`: `https://console.anthropic.com/settings/cost` |
 
-```json
-"branch": {"action_type": 1, "action": "{remote_url}/pulls"}
-"cost": {"action_type": 1, "action": "https://console.anthropic.com/settings/cost"}
-```
+其他元素沒有預設目標，要按鈕就自己寫 `action: true` 加 `url` 或 `folder`。
 
-- `action` 用到的變數只要有一個是空的（例如沒有 origin 卻用了 `{remote_url}`、不在 repo 裡卻用了
+- 目標用到的變數只要有一個是空的（例如沒有 origin 卻用了 `{remote_url}`、不在 repo 裡卻用了
   `{repo_root}`），或替換後目標是空白，就不畫按鈕。所以沒有 origin 時 `remote_repo_name` 沒有按鈕。
-- `branch` 預設沒有動作（`actions.ts` 裡的預設已註解掉），要按鈕就自己寫 `action_type` 與 `action`。
+- `action: true` 但沒有 `url` 也沒有 `folder`：不畫按鈕，也不寫 log。
 - 不認得的變數（例如 `{foo}`）原樣保留；不認得的元素（`?名稱`）不畫按鈕。
 - 開目錄不能用 `file://` 連結（遠端介面只接受 `https:`），所以一律是按鈕加 `open`。
 - 每個按鈕的 key 是 `action-row-位置`（設定裡的 row 號與在該 row 的位置，從 0 起算），
@@ -231,7 +232,7 @@ hooks/hooks.json             指向 register.tsx
 hooks/register.tsx           進入點：呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
 hooks/config.ts              設定的唯一入口：讀 defaults.json 與共用設定檔的 statusline-mod 段、檢查欄位型別、深層合併；logOnce
 hooks/core.tsx               共用核心：套用文字模板、color 覆寫、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
-hooks/actions.ts             動作：ActionType（None/OpenUrl/OpenFolder = 0/1/2）、內建預設動作、變數替換、按鈕字元
+hooks/actions.ts             動作：action／url／folder 算出目標（變數替換）與固定按鈕字元
 hooks/pane.tsx               VS Code 的 Pane：何時自動打開、使用者關掉後不再打開、Pane 裡畫什麼
 hooks/elements/index.ts      元素組的集合點：loadElements（併成一張元素表）、trackElements（各組 hook 與唯一的 turn.step、turn.complete hook）、startElements（session.start 時各組要做的事）
 hooks/elements/model.ts      model 這組元素
