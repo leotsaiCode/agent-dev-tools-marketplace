@@ -195,7 +195,7 @@ async function sendTurn($: Engine, usage: ModelUsage, agentId?: string) {
 
 test('給定上一輪 token 元素，當還沒有任何一輪結束或一輪剛結束，則先隱藏、結束後立即更新，子 agent 的那一輪不算', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: everySurface([['input_tokens', '|', 'cache_read_tokens', '|', 'output_tokens', '|', 'model']]),
+    config: everySurface([['input_tokens', '|', 'cache_read_tokens', 'cache_hit_rate', '|', 'output_tokens', '|', 'model']]),
   })
   on('turn.complete', (_, e) => ({ text: e.answer }))
 
@@ -250,19 +250,84 @@ test('給定 context 還沒有讀數、沒有花費，當畫狀態列，則這�
   await ui.unmount()
 })
 
-test('給定上一輪的快取用量，當畫 cache_read_tokens，則 {hit_rate} 依反向門檻變色、分母是 0 時那段不畫', { options: ALL_ON }, async ($, on) => {
-  fakeEngine(on, { config: everySurface([['cache_read_tokens']]) })
+test('給定上一輪的快取用量，當畫 cache_read_tokens 與 cache_hit_rate，則前者只顯示 token 數、後者依反向門檻（預設 80/60）變色、分母是 0 時隱藏', { options: ALL_ON }, async ($, on) => {
+  fakeEngine(on, { config: everySurface([['cache_read_tokens', '|', 'cache_hit_rate']]) })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const ui = await mountBand($, 'desktop')
+  const cases = [
+    { read: 850, color: COLORS.ok },
+    { read: 800, color: COLORS.warn },
+    { read: 700, color: COLORS.warn },
+    { read: 600, color: COLORS.crit },
+    { read: 400, color: COLORS.crit },
+  ]
 
-  await sendTurn($, { input_tokens: 300, cache_read_input_tokens: 700, cache_creation_input_tokens: 0, output_tokens: 1 })
-  expect(await rowTexts(ui)).toEqual(['Cache: 700 tok (70%)'])
-  expect(await textColors(ui)).toContainEqual(['70', COLORS.warn])
-
-  await sendTurn($, { input_tokens: 600, cache_read_input_tokens: 400, cache_creation_input_tokens: 0, output_tokens: 1 })
-  expect(await textColors(ui)).toContainEqual(['40', COLORS.crit])
+  for (const { read, color } of cases) {
+    await sendTurn($, { input_tokens: 1000 - read, cache_read_input_tokens: read, cache_creation_input_tokens: 0, output_tokens: 1 })
+    const percent = String(read / 10)
+    expect(await rowTexts(ui)).toEqual([`Cache: ${read} tok | (${percent}%)`])
+    expect(await textColors(ui)).toContainEqual([percent, color])
+  }
 
   await sendTurn($, { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 })
   expect(await rowTexts(ui)).toEqual(['Cache: 0 tok'])
+  await ui.unmount()
+})
+
+test('給定 elements.<名稱>.thresholds，當畫門檻元素，則用量類 ≥ crit 為 crit、≥ warn 為 warn，cache_hit_rate ≤ crit 為 crit、≤ warn 為 warn', { options: ALL_ON }, async ($, on) => {
+  const options = {
+    config: {
+      ...everySurface([['context_used_percentage', 'five_hour', 'seven_day', 'cache_hit_rate']]),
+      elements: {
+        context_used_percentage: { thresholds: { warn: 30, crit: 50 } },
+        five_hour: { thresholds: { warn: 30, crit: 50 } },
+        seven_day: { thresholds: { warn: 30, crit: 50 } },
+        cache_hit_rate: { thresholds: { warn: 50, crit: 30 } },
+      },
+    },
+    usage: contextUsage(0, 0),
+  }
+  fakeEngine(on, options)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const ui = await mountBand($, 'desktop')
+  const cases = [
+    { percent: 20, used: COLORS.ok, hit: COLORS.crit },
+    { percent: 30, used: COLORS.warn, hit: COLORS.crit },
+    { percent: 40, used: COLORS.warn, hit: COLORS.warn },
+    { percent: 50, used: COLORS.crit, hit: COLORS.warn },
+    { percent: 60, used: COLORS.crit, hit: COLORS.ok },
+  ]
+
+  for (const { percent, used, hit } of cases) {
+    options.usage = {
+      ...contextUsage(1000, percent),
+      rateLimits: [
+        { kind: 'five_hour', percentUsed: percent },
+        { kind: 'seven_day', percentUsed: percent },
+      ],
+    }
+    await sendTurn($, { input_tokens: 100 - percent, cache_read_input_tokens: percent, cache_creation_input_tokens: 0, output_tokens: 1 })
+    const text = String(percent)
+    expect(await rowTexts(ui)).toEqual([`Ctx ${text}% 5h ${text}% 7d ${text}% (${text}%)`])
+    // filter 的閉包：輸入 [文字, 顏色]；回傳是不是數值那段。
+    const numbers = (await textColors(ui)).filter(([part]) => part === text)
+    expect(numbers).toEqual([[text, used], [text, used], [text, used], [text, hit]])
+  }
+  await ui.unmount()
+})
+
+test('給定門檻值不是數字，當畫門檻元素，則該切點退回預設並寫一行 log', { options: ALL_ON }, async ($, on) => {
+  const { logs } = fakeEngine(on, {
+    config: {
+      ...everySurface([['context_used_percentage']]),
+      elements: { context_used_percentage: { thresholds: { warn: '30', crit: 50 } } },
+    },
+    usage: contextUsage(1000, 40),
+  })
+
+  const ui = await mountBand($, 'desktop')
+  expect(await textColors(ui)).toContainEqual(['40', COLORS.ok])
+  expect(logs).toHaveLength(1)
+  expect(logs[0]).toContain('elements.context_used_percentage.thresholds.warn')
   await ui.unmount()
 })

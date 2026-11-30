@@ -122,7 +122,7 @@ test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元�
 // 只有花費與 session 時間有資料的用量，讓預設設定的排畫得出東西。
 const COST_USAGE = { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } }
 // 這份用量下，預設設定在各介面畫出的排（terminal 預設關閉）。
-const DEFAULT_DRAWN = { terminal: [], desktop: ['$0.5000 ↗ Session: 0m'], vscode: ['$0.5000 ↗ Session: 0m'] }
+const DEFAULT_DRAWN = { terminal: [], desktop: ['$0.5000 Session: 0m'], vscode: ['$0.5000 Session: 0m'] }
 
 test('給定共用設定檔不存在，當各介面畫狀態列，則照預設設定畫、不寫 log', async ($, on) => {
   const { logs } = fakeEngine(on, { usage: COST_USAGE })

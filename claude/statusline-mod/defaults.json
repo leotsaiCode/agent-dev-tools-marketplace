@@ -28,7 +28,11 @@
     "cost": "#af5fff"
   },
   "elements": {
-    "cost": { "color": "#af5fff", "action_type": 1, "action": "https://console.anthropic.com/settings/cost" }
+    "current_dir": { "action": true, "folder": "{current_dir}" },
+    "repo_name": { "action": true, "folder": "{repo_root}" },
+    "remote_repo_name": { "action": true, "url": "{remote_url}" },
+    "branch": { "action": false, "url": "{remote_url}/tree/{branch}" },
+    "cost": { "color": "#af5fff", "action": false, "url": "https://console.anthropic.com/settings/cost" }
   },
   "cache_ttl_minutes": { "subscription": 60, "api_key": 5 },
   "cache_warn_minutes": 5,
@@ -49,7 +53,8 @@
     "seven_day": ["7d {percent}%", "(in {reset})"],
     "session_duration": "Session: {duration}",
     "input_tokens": "Input: {tokens} tok",
-    "cache_read_tokens": [ "Cache: {tokens} tok", "({hit_rate}%)" ],
+    "cache_read_tokens": "Cache: {tokens} tok",
+    "cache_hit_rate": "({percent}%)",
     "output_tokens": "Output: {tokens} tok",
     "cache_countdown": "Cache {left}"
   }
