@@ -1,5 +1,5 @@
 // git 這組元素：current_dir、repo_name、remote_repo_name、branch、no_git、file_changes。
-// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs），不用 Nerd Font 圖示。
+// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs），不用 Nerd Font 圖示。
 // git 資訊用 $.process.run 取得並快取在模組變數裡，每 5 秒與每一輪對話結束時重新取一次，有變動才重繪。
 import type { EngineInterface } from 'claude-code'
 
@@ -127,7 +127,7 @@ function labelValue(text: string): Value {
 }
 
 // 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。
-// 輸入：$；回傳：current_dir（{dir}）、repo_name（{repo}）、remote_repo_name（{remote}）、branch（{branch}）、
+// 輸入：$；回傳：current_dir（{dir}）、repo_name（{repo}）、remote_repo_name（{remote_repo}）、branch（{branch}）、
 // file_changes（{staged}、{modified}、{untracked}）五個元素。
 // 不在 repo 裡時，除了 current_dir 以外都隱藏。第一次呼叫時順便啟動 5 秒輪詢（見 startGitPolling）。
 export async function loadGitElements($: EngineInterface): Promise<ElementTable> {
@@ -140,18 +140,9 @@ export async function loadGitElements($: EngineInterface): Promise<ElementTable>
     current_dir: () => ({ dir: labelValue(baseName(cwd)) }),
     // repo toplevel 目錄的名稱。輸入：無；回傳：{repo}（label 色），不在 repo 時 null（隱藏）。
     repo_name: () => (git === null ? null : { repo: labelValue(baseName(git.repoRoot)) }),
-    // origin 網址的最後兩段，例如 `leotsaiCode/my-dotfiles`；{owner}、{remote_repo} 是這兩段各自的值，
-    // 模板寫 "{remote_repo}" 就不顯示 owner。
-    // 輸入：無；回傳：{remote}、{owner}、{remote_repo}（label 色），不在 repo 或沒有 origin 時 null（隱藏）。
-    remote_repo_name: () => {
-      if (!git?.remoteUrl) return null
-      const parts = git.remoteUrl.split('/').slice(-2)
-      return {
-        remote: labelValue(parts.join('/')),
-        owner: parts.length === 2 ? labelValue(parts[0] ?? '') : null,
-        remote_repo: labelValue(parts.at(-1) ?? ''),
-      }
-    },
+    // origin 網址的最後一段（repo 名稱，不含 owner）。
+    // 輸入：無；回傳：{remote_repo}（label 色），不在 repo 或沒有 origin 時 null（隱藏）。
+    remote_repo_name: () => (git?.remoteUrl ? { remote_repo: labelValue(git.remoteUrl.split('/').at(-1) ?? '') } : null),
     // 目前分支。輸入：無；回傳：{branch}（branch 色，detached 時是 HEAD），不在 repo 時 null（隱藏）。
     branch: () => (git === null ? null : { branch: { text: git.branch, color: 'branch' } }),
     // 不在 repo 的提示（經典狀態列的 `(no git)`）。輸入：無；回傳：沒有佔位的空值表（模板只有字面文字），在 repo 裡時 null（隱藏）。

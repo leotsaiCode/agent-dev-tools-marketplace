@@ -50,10 +50,10 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
   畫在哪個介面就用那個介面的排（看的是這次畫在哪裡，不是 session 從哪裡開的）。開關開著且有排才畫。
   預設已寫好 `terminal` 的排，但 `surfaces.terminal` 是 `false`；要畫就把它打開。
 - `colors`：顏色表（見〈顏色來源〉）。
-- `elements`：元素名稱 → 該元素的設定 `{"color": ..., "format": ..., "action": true, "url": "..."}`
-  （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`thresholds` 見〈門檻〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
+- `elements`：元素名稱 → 該元素的設定 `{"color": ..., "action": true, "url": "..."}`
+  （`color` 見〈color 覆寫〉，`thresholds` 見〈門檻〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
   同一個元素放在多排時設定相同。
-- `formats`：元素名稱 → 文字模板（見〈文字模板〉），所有介面共用一份。
+- 文字模板固定在程式裡（見〈元素清單〉），不能改；寫了 `formats` 或 `elements.<名稱>.format` 也不影響畫面。
 - `cache_ttl_minutes`（`{"subscription": 60, "api_key": 5}`）與 `cache_warn_minutes`（`5`）：`cache_countdown` 的快取壽命與提醒門檻（分鐘）。
   不是正數時用括號裡的預設值。有 rate limit 資料就當成訂閱帳號。
 - `"|"` 就是分隔符號，不寫就沒有。元素隱藏後，row 頭、row 尾的分隔符號會刪掉，連續的只留一個；
@@ -70,19 +70,6 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 - 其他 plugin 的鍵不影響狀態列。
 - 舊的 plugin 目錄 `statusline.json`、`<介面>_rows` 鍵與 `colors.json` 已不再讀取。
 
-
-### 文字模板（`formats` 與 `format`）
-
-- 模板裡的 `{名稱}` 是佔位，換成元素的值；其餘是字面文字。
-  字面文字用 `label` 色，佔位用它自己的值色（門檻元素的數值是門檻色）。
-- 模板可以是一個字串，或字串陣列（每個字串是一段）。某段用到的佔位沒有資料時，整段不畫；
-  留下來的段落之間補一個空白；所有段都不畫時元素隱藏。「有條件才出現的部分」都用這個寫法，例如
-  `["5h {percent}%", "(in {reset})"]` 在沒有重置時間時只畫 `5h 30%`；
-  `file_changes` 的各段各自在數量為 0 時不畫。
-- `elements.<名稱>.format` 優先於 `formats` 裡的模板。
-- 不認得的佔位（例如 `{foo}`）原樣當字面文字顯示。
-- 模板（`elements.<名稱>.format`，沒寫就是 `formats.<名稱>`）不是字串／字串陣列時，退回把每個佔位各當一段
-  （只顯示數值，例如 `85 45m`），並寫一行 log（每個元素只寫一次）。預設模板只放在 `defaults.json`，程式裡沒有寫死。
 
 ### color 覆寫
 
@@ -177,16 +164,18 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 
 ## 元素清單
 
-預設模板是本目錄 `defaults.json` 的 `formats`，不用 Nerd Font 圖示。
+模板固定在 `hooks/core.tsx` 的 `TEMPLATES`，不能覆寫，不用 Nerd Font 圖示。模板裡的 `{名稱}` 是佔位，
+其餘是字面文字（用 `label` 色，佔位用它自己的值色）。陣列模板的每個字串是一段：某段用到的佔位沒有資料時整段不畫，
+留下的段之間補一個空白，所有段都不畫時元素隱藏。
 
-| 名稱 | 佔位（值色） | 預設模板 | 例子 | 沒資料時 |
+| 名稱 | 佔位（值色） | 模板 | 例子 | 沒資料時 |
 | --- | --- | --- | --- | --- |
 | `model` | `{model}`（`model`，粗體） | `"{model}"` | `Opus 4.5` | — |
 | `effort` | `{effort}`（依等級） | `"[{effort}]"` | `[high]` | 隱藏 |
 | `model_with_effort` | `{model}`、`{effort}` | `["{model}", "[{effort}]"]` | `Opus 4.5 [high]` | 沒有 effort 時只畫 `Opus 4.5` |
 | `current_dir` | `{dir}`（`label`） | `"{dir}"` | `claude` | — |
 | `repo_name` | `{repo}`（`label`） | `"{repo}"` | `my-dotfiles` | 不在 repo 時隱藏 |
-| `remote_repo_name` | `{remote}`、`{owner}`、`{remote_repo}`（`label`）：origin 網址最後兩段、其中的倒數第二段、最後一段 | `"{remote}"` | `leotsaiCode/my-dotfiles`；模板寫 `"{remote_repo}"` 時只顯示 `my-dotfiles` | 沒有 origin 時隱藏 |
+| `remote_repo_name` | `{remote_repo}`（`label`）：origin 網址最後一段 | `"{remote_repo}"` | `my-dotfiles` | 沒有 origin 時隱藏 |
 | `branch` | `{branch}`（`branch`） | `"{branch}"` | `main`；detached 時 `HEAD` | 不在 repo 時隱藏 |
 | `no_git` | 無 | `"(no git)"` | `(no git)` | 在 repo 裡時隱藏（只在不在 repo 時出現，經典狀態列的 `(no git)`） |
 | `file_changes` | `{staged}`、`{modified}`、`{untracked}`（各自同名色）、`{added}`（新增檔，staged 色）、`{deleted}`（刪除檔，crit 色）；color 物件的 key 用佔位名稱 | `["●{staged}", "~{modified}", "?{untracked}", "+{added}", "-{deleted}"]` | `●2 ~1 ?3 +1 -2` | 數量 0 的段不畫，全是 0 就隱藏。新增／刪除依 git 狀態碼 A／D 計數，staged 或工作目錄任一邊是就算一個；這些檔案同時也算在 staged／modified 裡 |
@@ -240,11 +229,11 @@ git 元素：不在 git repo 裡時，除了 `current_dir` 與 `no_git` 都隱�
 
 ```
 .claude-plugin/plugin.json   manifest
-defaults.json                預設設定（排、介面開關、顏色、元素設定、文字模板、快取倒數）
+defaults.json                預設設定（排、介面開關、顏色、元素設定、快取倒數）
 hooks/hooks.json             指向 register.tsx
 hooks/register.tsx           進入點：呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
 hooks/config.ts              設定的唯一入口：讀 defaults.json 與共用設定檔的 statusline-mod 段、檢查欄位型別、深層合併；logOnce
-hooks/core.tsx               共用核心：套用文字模板、color 覆寫、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
+hooks/core.tsx               共用核心：固定的文字模板（TEMPLATES）、color 覆寫、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
 hooks/actions.ts             動作：action／url／folder 算出目標（變數替換）與固定按鈕字元
 hooks/pane.tsx               VS Code 的 Pane：何時自動打開、使用者關掉後不再打開、Pane 裡畫什麼
 hooks/elements/index.ts      元素組的集合點：loadElements（併成一張元素表）、trackElements（各組 hook 與唯一的 turn.step、turn.complete hook）、startElements（session.start 時各組要做的事）
@@ -258,7 +247,7 @@ tests/helper.tsx             測試共用：假的 engine（含假 git、open、
 tests/actions.test.ts        動作與按鈕的測試
 tests/cache.test.ts          快取倒數的測試
 tests/core.test.ts           共用核心的測試
-tests/format.test.ts         colors 取色、文字模板、門檻元素的 color、`rows` 以介面為鍵的測試
+tests/format.test.ts         colors 取色、固定文字模板、門檻元素的 color、`rows` 以介面為鍵的測試
 tests/model.test.ts          model 這組元素的測試
 tests/usage.test.ts          用量這組元素的測試
 tests/git.test.ts            git 這組元素的測試
@@ -268,8 +257,8 @@ tests/pane.test.ts           VS Code Pane 的測試
 新增一組元素只要「新檔案 + `elements/index.ts`」（`register.tsx` 不用改）：
 
 1. 在 `hooks/elements/` 加一個檔案，匯出 `loadXxxElements($)`（先取好資料，回傳
-   「名稱 → 回傳佔位值的函式」的表；佔位值帶 `colors` 的 key，不寫色碼），並在 `defaults.json` 的
-   `formats` 加上它的預設模板，再把同一段複製到 `tests/helper.tsx` 的 `DEFAULTS.formats`；要跟著 engine 事件更新資料時，再匯出 `trackXxx(on)`
+   「名稱 → 回傳佔位值的函式」的表；佔位值帶 `colors` 的 key，不寫色碼），並在 `hooks/core.tsx` 的
+   `TEMPLATES` 加上它的模板；要跟著 engine 事件更新資料時，再匯出 `trackXxx(on)`
    或給共用 hook 呼叫的函式。
 2. `elements/index.ts`：`loadElements` 加一行展開它；有 `trackXxx` 就在 `trackElements` 加一行；
    要在 `turn.complete`／`session.start` 做事，把呼叫加進 index.ts 唯一的 `turn.complete` hook

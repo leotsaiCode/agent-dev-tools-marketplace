@@ -1,4 +1,4 @@
-// 顏色、文字模板與 rows 設定的測試：設定的 colors 取色、formats 與元素 format 覆寫、
+// 顏色、文字模板與 rows 設定的測試：設定的 colors 取色、文字模板固定（設定的 formats 與元素 format 被忽略）、
 // 字面文字與佔位的顏色、門檻元素的單一字串 color、rows 以介面為鍵。
 // 每個測試都在 terminal、desktop、vscode 三種介面上跑（mountStatusline）。
 import { expect, test } from 'claude-code/testing'
@@ -50,43 +50,13 @@ test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用
   expect(logs).toEqual(['statusline: colors 缺少 "model"，那段不上色'])
 })
 
-test('給定 formats 與元素 format，當畫狀態列，則 formats 決定文字、元素的 format 優先、陣列各段沒資料就整段不畫、不認得的佔位原樣顯示', async ($, on) => {
-  fakeEngine(on, {
-    config: {
-      surfaces: ALL_ON,
-      ...everySurface([['model_with_effort', '|', 'model']]),
-      formats: { model: '<{model}> {nope}', model_with_effort: 'unused' },
-      elements: { model_with_effort: { format: ['{model}', '({effort})'] } },
-    },
-  })
-
-  for (const surface of SURFACES) {
-    const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['Opus 4.5 | <Opus 4.5> {nope}'])
-    await ui.unmount()
-  }
-
-  await sendEffort($, 'low')
-  for (const surface of SURFACES) {
-    const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['Opus 4.5 (low) | <Opus 4.5> {nope}'])
-    // 字面文字（含不認得的佔位）用 label 色，佔位用它自己的值色。
-    expect((await textColors(ui)).slice(-3)).toEqual([
-      ['<', COLORS.label],
-      ['Opus 4.5', COLORS.model],
-      ['> {nope}', COLORS.label],
-    ])
-    await ui.unmount()
-  }
-})
-
-test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退回只顯示各佔位的值，每個元素只寫一行 log', async ($, on) => {
+test('給定設定寫了 formats 與元素 format，當畫狀態列，則照固定模板畫：沒資料的段整段不畫、段間補一個空白、不寫 log', async ($, on) => {
   const { logs } = fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([['five_hour', '|', 'model', '|', 'cost']]),
-      formats: { five_hour: 42 },
-      elements: { cost: { format: 42, action_type: 0 } },
+      ...everySurface([['model_with_effort', '|', 'model', '|', 'five_hour', '|', 'cost']]),
+      formats: { model: '<{model}> {nope}', model_with_effort: 'unused', five_hour: 42 },
+      elements: { model_with_effort: { format: ['{model}', '({effort})'] }, cost: { format: 42, action_type: 0 } },
     },
     now: 0,
     usage: {
@@ -99,18 +69,23 @@ test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退�
 
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['85 45m | Opus 4.5 | 1.0000'])
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5 | Opus 4.5 | 5h 85% (in 45m) | $1.0000'])
+    await ui.unmount()
+  }
+
+  await sendEffort($, 'low')
+  for (const surface of SURFACES) {
+    const ui = await mountStatusline($, surface)
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5 [low] | Opus 4.5 | 5h 85% (in 45m) | $1.0000'])
+    // 字面文字用 label 色，佔位用它自己的值色。
     expect((await textColors(ui)).slice(0, 3)).toEqual([
-      ['85', COLORS.crit],
+      ['Opus 4.5', COLORS.model],
       [' ', COLORS.label],
-      ['45m', COLORS.label],
+      ['[', COLORS.label],
     ])
     await ui.unmount()
   }
-  expect(logs).toEqual([
-    'statusline: "five_hour" 沒有可用的模板（formats 缺少或寫錯），只顯示數值',
-    'statusline: "cost" 沒有可用的模板（formats 缺少或寫錯），只顯示數值',
-  ])
+  expect(logs).toEqual([])
 })
 
 test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改字面文字、數值仍依門檻，物件可各自覆寫 ok/warn/crit/label', async ($, on) => {

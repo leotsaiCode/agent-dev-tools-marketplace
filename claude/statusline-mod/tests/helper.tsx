@@ -63,28 +63,6 @@ export const DEFAULTS = {
   },
   cache_ttl_minutes: { subscription: 60, api_key: 5 },
   cache_warn_minutes: 5,
-  formats: {
-    model: '{model}',
-    effort: '[{effort}]',
-    model_with_effort: ['{model}', '[{effort}]'],
-    current_dir: '{dir}',
-    repo_name: '{repo}',
-    remote_repo_name: '{remote_repo}',
-    branch: '{branch}',
-    no_git: '(no git)',
-    file_changes: ['●{staged}', '~{modified}', '?{untracked}', '+{added}', '-{deleted}'],
-    context_used_percentage: 'Ctx {percent}%',
-    context_tokens: '({tokens} input tokens)',
-    cost: '${usd}',
-    five_hour: ['5h {percent}%', '(in {reset})'],
-    seven_day: ['7d {percent}%', '(in {reset})'],
-    session_duration: 'Session: {duration}',
-    input_tokens: 'Input: {tokens} tok',
-    cache_read_tokens: 'Cache: {tokens} tok',
-    cache_hit_rate: '({percent}%)',
-    output_tokens: 'Output: {tokens} tok',
-    cache_countdown: 'Cache {left}',
-  },
 }
 
 // 預設顏色（DEFAULTS.colors），斷言顏色時用。

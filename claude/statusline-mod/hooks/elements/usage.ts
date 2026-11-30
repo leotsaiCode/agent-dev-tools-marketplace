@@ -1,5 +1,5 @@
 // 用量這組元素：context、花費、rate limit、session 時間、上一輪 token。
-// 文字格式寫在設定的 formats，顏色取自設定的 colors，門檻與數字格式照經典狀態列（claude/statusline/src/statusline.rs）。
+// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，門檻與數字格式照經典狀態列（claude/statusline/src/statusline.rs）。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage, On, SessionRateLimit, TurnCompleteInput } from 'claude-code'
 

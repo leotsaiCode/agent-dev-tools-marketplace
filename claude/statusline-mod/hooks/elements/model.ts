@@ -1,5 +1,5 @@
 // model 這組元素：model、effort、model_with_effort。
-// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs）。
+// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs）。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnStepInput } from 'claude-code'
 
