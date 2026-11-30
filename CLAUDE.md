@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/`. Currently one plugin: `claude/blast-radius-whitelist-mod/`, a TypeScript mod forked from Anthropic's `blast-radius` (Apache-2.0).
+A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/`. Plugins: `claude/blast-radius-whitelist-mod/` (a TypeScript mod forked from Anthropic's `blast-radius`, Apache-2.0) and `claude/statusline-mod/` (the Mod statusline; see its README).
 
 ## Commands
 
@@ -34,7 +34,7 @@ claude --plugin-dir ./claude/blast-radius-whitelist-mod       # try it in a live
 
 `hooks/hooks.json` → `modules: ["./register.ts"]`. Flow for each Bash `tool.call`:
 
-1. `register.ts` — entry module; owns every hook and **every `$` call** (Claude Code refuses `$` passed into another file, so other modules must stay pure). Reads `~/.claude/settings.json` on each potentially-held call, measures the blast radius via `$.process.run` (paths passed as argv, never via shell), and holds the call by looping on `$.process.run(["sleep","0.25"])` until a button sets a decision (hooks have a 10 s budget of their own code; time inside `$` calls doesn't count). Holds are queued one at a time; timeout 10 min, interrupt/error → deny.
+1. `register.ts` — entry module; owns every hook and **every `$` call** (the engine only lets `$` be passed as an argument to a function declared at a file's top level or imported; blast-radius keeps its other modules pure). Reads `~/.claude/settings.json` on each potentially-held call, measures the blast radius via `$.process.run` (paths passed as argv, never via shell), and holds the call by looping on `$.process.run(["sleep","0.25"])` until a button sets a decision (hooks have a 10 s budget of their own code; time inside `$` calls doesn't count). Holds are queued one at a time; timeout 10 min, interrupt/error → deny.
 2. `classify.ts` — pure: splits the command into segments (`&&`, `||`, `;`, `|`, newline), tracks `cd`/`pushd`/`popd`/`git -C`, and returns the first `Risk` (`rm` / `git` / `migrate`) or `null`.
 3. `allowlist.ts` — pure: parses `Bash(rm <flags> /abs/path/pattern)` rules from `blastRadiusAllow` (replaces `permissions.allow` when it is an array) and decides whether every target of an `rm` segment is allowed. Matching is textual and deliberately conservative (see plugin README "rm allowlist").
 4. `draw.ts` — pure: renders the report into a `Pane`, or the `AbovePrompt` band when the pane isn't placed (narrow terminal).
