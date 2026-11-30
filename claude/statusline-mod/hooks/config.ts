@@ -6,7 +6,6 @@ import type { EngineInterface } from 'claude-code'
 // 合併後的設定。型別錯的頂層欄位與 rows.<介面> 已退回預設，再往下的值（顏色、模板、元素設定、排裡的項目）
 // 仍可能是任何值，由用的地方檢查。
 export type Settings = {
-  surfaces: Record<string, unknown>
   rows: Record<string, unknown[][]>
   colors: Record<string, unknown>
   elements: Record<string, unknown>

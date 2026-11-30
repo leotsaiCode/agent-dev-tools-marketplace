@@ -1,6 +1,6 @@
 // Mod 狀態列的共用核心：依設定套用文字模板與顏色覆寫、收合分隔符號、把每個 row畫成 tree。
 // 各組元素（elements/ 底下）只負責「算出每個佔位的值與它該用哪個顏色」，其餘都在這裡處理。
-import type { EngineInterface, RenderInput } from 'claude-code'
+import type { EngineInterface, PluginOptions, RenderInput } from 'claude-code'
 
 import { type Action, loadActionVars, resolveAction } from './actions'
 import { loadSettings, logOnce } from './config'
@@ -231,13 +231,21 @@ export async function drawRows(
   )
 }
 
-// 提示框上方的狀態列與 VS Code 的 Pane 共用的畫法：讀設定（預設設定合併共用設定檔）、查這個介面的開關、
+// 這個介面的開關（plugin 的 userConfig `show_on_<介面>`）是否開著。
+// 輸入：register 收到的 options、介面名稱；回傳：是否開著。
+export function isSurfaceShown(options: PluginOptions, surface: string) {
+  return options[`show_on_${surface}`] === true
+}
+
+// 提示框上方的狀態列與 VS Code 的 Pane 共用的畫法：查這個介面的開關、讀設定（預設設定合併共用設定檔）、
 // 取這個介面的排、取元素資料、畫出每個 row。
-// 輸入：$ 與這次 ui.render 的 e；回傳：tree；介面關閉、這個介面沒有排、所有 row 都空時回傳 null。
-export async function drawStatusline($: EngineInterface, e: RenderInput) {
+// 輸入：$、這次 ui.render 的 e、register 收到的 options（介面開關）；
+// 回傳：tree；介面關閉、這個介面沒有排、所有 row 都空時回傳 null。
+export async function drawStatusline($: EngineInterface, e: RenderInput, options: PluginOptions) {
+  if (!isSurfaceShown(options, e.surface)) return null
   const settings = await loadSettings($)
   const rows = settings.rows[e.surface]
-  if (settings.surfaces[e.surface] !== true || rows === undefined) return null
+  if (rows === undefined) return null
   // filter 的閉包：輸入 [key, 值]；回傳值是不是字串（不是字串的顏色當成沒寫）。
   const colors = Object.fromEntries(Object.entries(settings.colors).filter(([, color]) => typeof color === 'string'))
   const config = { surface: e.surface, rows, formats: settings.formats, elements: settings.elements }

@@ -16,6 +16,27 @@ claude plugin install statusline-mod@agent-dev-tools-marketplace --scope user
 desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Claude Code 程序，mod 沒有載入，
 所以狀態列要等送出第一則訊息、session 初始化完才會出現。這是 desktop 的啟動方式，mod 這邊改不了。
 
+## 設定：介面開關（`/config`）
+
+在哪些**介面**畫狀態列由 plugin 的使用者選項（`userConfig`）決定，在 `/config` 或
+`/plugin configure statusline-mod@agent-dev-tools-marketplace` 直接切換，值存在 `settings.json` 的
+`pluginConfigs`，不寫在共用設定檔裡。
+
+| 開關 | 預設 | 畫在哪裡 |
+|---|---|---|
+| `show_on_desktop` | `true` | desktop 提示框上方 |
+| `show_on_vscode` | `true` | VS Code 的 Pane（見〈VS Code 的 Pane〉） |
+| `show_on_terminal` | `false` | terminal 提示框上方（預設關，交給經典狀態列，避免畫兩份） |
+| `show_on_mobile` | `false` | mobile 提示框上方 |
+
+- 開關開著**且**共用設定檔合併後 `rows` 有該介面的排才畫；開關關著時不論有沒有排都不畫；開著但沒有排也不畫、不寫 log。
+- 預設設定沒有 `mobile` 的排，打開 `show_on_mobile` 後要自己在 `rows.mobile` 寫排。
+- mobile 支援狀態：engine 的型別文件說提示框上方的狀態列在每個介面都會畫（mobile 可能收在可收合的 Mods sheet 裡），
+  但還沒在 mobile app 實測，所以預設關閉。
+- 生效時機：依 engine 型別文件，在 session 內用 `/config` 改開關會重新載入 plugin，新值立即生效（尚未實測，見〈驗證〉的手動驗證）；
+  用 CLI 的 `claude plugin configure` 改則要重開 session。
+- 舊的共用設定檔 `surfaces` 物件已不再認得（寫了也不會有作用）。
+
 ## 設定：共用設定檔 `~/.claude/agent-dev-tools.json`
 
 版面與外觀寫在**共用設定檔** `~/.claude/agent-dev-tools.json` 的 `statusline-mod` 鍵（本 marketplace 的 plugin
@@ -44,11 +65,9 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 
 欄位：
 
-- `surfaces`：各介面的開關（`terminal`、`desktop`、`vscode`）。預設只開 desktop 與 vscode，terminal 交給經典狀態列。
-  terminal 與 desktop 畫在提示框上方；vscode 畫在 Pane 裡（見〈VS Code 的 Pane〉）。
 - `rows`：以介面名稱為鍵，值是該介面的排；每一排是依序列出元素名稱的陣列。
-  畫在哪個介面就用那個介面的排（看的是這次畫在哪裡，不是 session 從哪裡開的）。開關開著且有排才畫。
-  預設已寫好 `terminal` 的排，但 `surfaces.terminal` 是 `false`；要畫就把它打開。
+  畫在哪個介面就用那個介面的排（看的是這次畫在哪裡，不是 session 從哪裡開的）。介面開關（見〈設定：介面開關〉）開著且有排才畫。
+  預設已寫好 `terminal` 的排，但 `show_on_terminal` 預設關；要畫就把它打開。
 - `colors`：顏色表（見〈顏色來源〉）。
 - `elements`：元素名稱 → 該元素的設定 `{"color": ..., "format": ..., "action_type": 1, "action": "...", "button": "..."}`
   （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`action_type`／`action`／`button` 見〈動作與按鈕〉）。
@@ -154,7 +173,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 
 ### VS Code 的 Pane
 
-- vscode 接上時（session 開始時已經接著，或之後才接上），若 `surfaces.vscode` 為 `true`，
+- vscode 接上時（session 開始時已經接著，或之後才接上），若 `show_on_vscode` 開著，
   自動打開標題為 `Statusline` 的 Pane（id `statusline`），內容與提示框上方的狀態列相同。
 - 使用者自己關掉 Pane 之後，這個 session 不再自動打開（記在 `$.state` 的 `paneClosedByPerson`）。
 - Pane 是整個 session 共用的一個，同時接著 desktop 與 vscode 時 desktop 也會看到它。
@@ -212,7 +231,7 @@ desktop app 內建的 `cc-plugin-sec-default` 排在前面且不往下傳，訂�
   從這個時間起算 `cache_ttl_minutes`。快取壽命從請求送出時起算，不是回答完的時候。閒置時每 10 秒重繪一次。
   剩餘時間進入 `cache_warn_minutes` 時發一則系統通知（`$.ui.notify`，例如 `快取剩 5 分鐘到期：my-dotfiles`，名稱是 repo 或目前目錄）：
   每次請求最多一則；這一輪還在跑（還沒 `turn.complete`）、或快取壽命不比門檻長（API key 的 5 分鐘）時不發。
-  通知和畫不畫無關，`surfaces.terminal` 關著時 terminal 的 session 一樣會收到。
+  通知和畫不畫無關，`show_on_terminal` 關著時 terminal 的 session 一樣會收到。
   限制：session 第一個請求還沒有回應前沒有 rate limit 資料，會短暫當成 API key（5 分鐘）；背景的進度摘要可能讀同一段 prompt、在看不到的情況下刷新快取，這時倒數會比實際早顯示過期。
 
 git 元素：不在 git repo 裡時，除了 `current_dir` 與 `no_git` 都隱藏。git 資訊用 `git` 指令取得
@@ -225,10 +244,10 @@ git 元素：不在 git repo 裡時，除了 `current_dir` 與 `no_git` 都隱�
 ## 程式結構
 
 ```
-.claude-plugin/plugin.json   manifest
-defaults.json                預設設定（排、介面開關、顏色、元素設定、文字模板、快取倒數）
+.claude-plugin/plugin.json   manifest（含四個介面開關的 userConfig）
+defaults.json                預設設定（排、顏色、元素設定、文字模板、快取倒數）
 hooks/hooks.json             指向 register.tsx
-hooks/register.tsx           進入點：呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
+hooks/register.tsx           進入點：收到 userConfig（介面開關）並傳下去；呼叫 trackElements、trackPane，唯一的 session.start hook 與提示框上方的狀態列的 ui.render hook
 hooks/config.ts              設定的唯一入口：讀 defaults.json 與共用設定檔的 statusline-mod 段、檢查欄位型別、深層合併；logOnce
 hooks/core.tsx               共用核心：套用文字模板、color 覆寫、分隔符號收合、取這個介面的排（`rows.<介面>`）畫成 tree（含動作按鈕，按下時直接 $.process.run open；drawStatusline 供兩處共用）
 hooks/actions.ts             動作：ActionType（None/OpenUrl/OpenFolder = 0/1/2）、內建預設動作、變數替換、按鈕字元
@@ -281,6 +300,10 @@ bunx -p typescript@5.6.3 tsc -p ./claude/statusline-mod
 
 `tsc` 需要 `.claude-plugin/types/`：mod 被 engine 載入（例如 `claude --plugin-dir ./claude/statusline-mod`）後才會產生，
 已列入 `.gitignore`。
+
+手動驗證（測試 kit 不會因開關改變而重新載入 plugin，無法自動測）：用 `claude --plugin-dir ./claude/statusline-mod`
+開 session，在 `/config` 切換 `statusline-mod.show_on_desktop`（或其他開關），確認狀態列立即消失／出現；
+若沒有立即生效，重開 session 後應生效，並把〈設定：介面開關〉的生效時機改成「需重開 session」。這會寫入自己的 `~/.claude/settings.json`。
 
 測試 kit 只能 import mod 目錄內的程式檔，不能讀 JSON 或真的檔案，所以 `tests/helper.tsx` 放著
 `defaults.json` 的副本（`DEFAULTS`）；改了正式檔案要跟著改副本。

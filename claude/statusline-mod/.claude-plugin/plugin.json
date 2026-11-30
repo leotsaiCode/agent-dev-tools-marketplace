@@ -9,5 +9,11 @@
     "mods",
     "statusline"
   ],
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "show_on_desktop": { "type": "boolean", "title": "Show on desktop", "description": "Draw the statusline above the prompt in the desktop app.", "default": true },
+    "show_on_vscode": { "type": "boolean", "title": "Show on VS Code", "description": "Open the Statusline pane in VS Code and draw the statusline in it.", "default": true },
+    "show_on_terminal": { "type": "boolean", "title": "Show on terminal", "description": "Draw the statusline above the prompt in the terminal (off by default so it does not double up with a classic statusline).", "default": false },
+    "show_on_mobile": { "type": "boolean", "title": "Show on mobile", "description": "Draw the statusline above the prompt in the mobile app (not yet tested on a real device).", "default": false }
+  }
 }

@@ -5,10 +5,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { ALL_ON, everySurface, COLORS, fakeEngine, mountStatusline, rowTexts, sendEffort, SURFACES, textColors } from './helper'
 
-test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合併後的 colors 讀，不認得的元素用 crit 色', async ($, on) => {
+test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合併後的 colors 讀，不認得的元素用 crit 色', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['model', '|', 'effort', 'no_such']]),
       colors: { model: '#123456', label: '#abcdef', warn: '#fedcba', crit: '#ff00ff' },
     },
@@ -29,9 +28,9 @@ test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合
   }
 })
 
-test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用到它的段不上色、同一個 key 只寫一行 log', async ($, on) => {
+test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用到它的段不上色、同一個 key 只寫一行 log', { options: ALL_ON }, async ($, on) => {
   const { logs } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'model', 'effort']]), colors: { model: 42 } },
+    config: { ...everySurface([['model', '|', 'model', 'effort']]), colors: { model: 42 } },
   })
   await sendEffort($, 'high')
 
@@ -50,10 +49,9 @@ test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用
   expect(logs).toEqual(['statusline: colors 缺少 "model"，那段不上色'])
 })
 
-test('給定 formats 與元素 format，當畫狀態列，則 formats 決定文字、元素的 format 優先、陣列各段沒資料就整段不畫、不認得的佔位原樣顯示', async ($, on) => {
+test('給定 formats 與元素 format，當畫狀態列，則 formats 決定文字、元素的 format 優先、陣列各段沒資料就整段不畫、不認得的佔位原樣顯示', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['model_with_effort', '|', 'model']]),
       formats: { model: '<{model}> {nope}', model_with_effort: 'unused' },
       elements: { model_with_effort: { format: ['{model}', '({effort})'] } },
@@ -80,10 +78,9 @@ test('給定 formats 與元素 format，當畫狀態列，則 formats 決定文�
   }
 })
 
-test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退回只顯示各佔位的值，每個元素只寫一行 log', async ($, on) => {
+test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退回只顯示各佔位的值，每個元素只寫一行 log', { options: ALL_ON }, async ($, on) => {
   const { logs } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['five_hour', '|', 'model', '|', 'cost']]),
       formats: { five_hour: 42 },
       elements: { cost: { format: 42, action_type: 0 } },
@@ -113,10 +110,9 @@ test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退�
   ])
 })
 
-test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改字面文字、數值仍依門檻，物件可各自覆寫 ok/warn/crit/label', async ($, on) => {
+test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改字面文字、數值仍依門檻，物件可各自覆寫 ok/warn/crit/label', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['five_hour'], ['seven_day']]),
       elements: {
         five_hour: { color: '#0000ff' },
@@ -149,10 +145,9 @@ test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改�
   }
 })
 
-test('給定 rows 以介面為鍵，當各介面畫狀態列，則各畫自己的排（Box key 是 row-N）', async ($, on) => {
+test('給定 rows 以介面為鍵，當各介面畫狀態列，則各畫自己的排（Box key 是 row-N）', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       rows: {
         terminal: [['model']],
         desktop: [['model'], ['model', '|', 'model']],

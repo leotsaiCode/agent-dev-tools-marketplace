@@ -12,9 +12,9 @@ function contextUsage(tokens: number, percent: number): SessionUsage {
   return { startedAt: 0, context: { tokens, window: 200_000, percent }, rateLimits: [] }
 }
 
-test('給定不同的 context 使用率，當畫 context_used_percentage，則數值依 60/80 門檻變色、字面文字用 label 色', async ($, on) => {
+test('給定不同的 context 使用率，當畫 context_used_percentage，則數值依 60/80 門檻變色、字面文字用 label 色', { options: ALL_ON }, async ($, on) => {
   const options = {
-    config: { surfaces: ALL_ON, ...everySurface([['context_used_percentage']]) },
+    config: everySurface([['context_used_percentage']]),
     usage: contextUsage(0, 0),
   }
   fakeEngine(on, options)
@@ -40,10 +40,9 @@ test('給定不同的 context 使用率，當畫 context_used_percentage，則�
   }
 })
 
-test('給定門檻元素寫了 color 覆寫，當畫狀態列，則物件覆寫 ok/warn/crit/label，字串只改標籤、數值仍依門檻', async ($, on) => {
+test('給定門檻元素寫了 color 覆寫，當畫狀態列，則物件覆寫 ok/warn/crit/label，字串只改標籤、數值仍依門檻', { options: ALL_ON }, async ($, on) => {
   // 每個元素只能有一份設定，所以物件與字串兩種 color 逐一換上重畫。
   const withColor = (color: unknown) => ({
-    surfaces: ALL_ON,
     ...everySurface([['context_used_percentage']]),
     elements: { context_used_percentage: { color } },
   })
@@ -68,9 +67,9 @@ test('給定門檻元素寫了 color 覆寫，當畫狀態列，則物件覆寫 
   await single.unmount()
 })
 
-test('給定 context 讀數與花費，當畫 context_tokens 與 cost，則 token 用經典狀態列的格式、cost 顯示到小數四位', async ($, on) => {
+test('給定 context 讀數與花費，當畫 context_tokens 與 cost，則 token 用經典狀態列的格式、cost 顯示到小數四位', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['context_tokens', '|', 'cost']]), elements: PLAIN_COST },
+    config: { ...everySurface([['context_tokens', '|', 'cost']]), elements: PLAIN_COST },
     usage: { ...contextUsage(45_678, 23), cost: { usd: 1.5 } },
   })
 
@@ -95,9 +94,9 @@ function resetsIn(ms: number) {
   return new Date(NOW + ms).toISOString()
 }
 
-test('給定 five_hour、seven_day 的 rate limit，當畫狀態列，則顯示使用率與重置倒數並依門檻變色', async ($, on) => {
+test('給定 five_hour、seven_day 的 rate limit，當畫狀態列，則顯示使用率與重置倒數並依門檻變色', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['five_hour', '|', 'seven_day']]) },
+    config: everySurface([['five_hour', '|', 'seven_day']]),
     now: NOW,
     usage: {
       startedAt: 0,
@@ -127,9 +126,9 @@ test('給定 five_hour、seven_day 的 rate limit，當畫狀態列，則顯示�
   }
 })
 
-test('給定 rate limit 沒有重置時間、已過重置時間或沒有該視窗的資料，當畫狀態列，則分別不畫倒數、顯示 now、隱藏', async ($, on) => {
+test('給定 rate limit 沒有重置時間、已過重置時間或沒有該視窗的資料，當畫狀態列，則分別不畫倒數、顯示 now、隱藏', { options: ALL_ON }, async ($, on) => {
   const options = {
-    config: { surfaces: ALL_ON, ...everySurface([['five_hour', '|', 'seven_day']]) },
+    config: everySurface([['five_hour', '|', 'seven_day']]),
     now: NOW,
     usage: {
       startedAt: 0,
@@ -152,9 +151,9 @@ test('給定 rate limit 沒有重置時間、已過重置時間或沒有該視�
   await ui.unmount()
 })
 
-test('給定 session 已開始一段時間，當畫 session_duration，則顯示 session 開始到現在多久', async ($, on) => {
+test('給定 session 已開始一段時間，當畫 session_duration，則顯示 session 開始到現在多久', { options: ALL_ON }, async ($, on) => {
   const options = {
-    config: { surfaces: ALL_ON, ...everySurface([['session_duration']]) },
+    config: everySurface([['session_duration']]),
     now: NOW,
     usage: { startedAt: NOW - (HOUR + 5 * MINUTE + 30_000), context: { window: 200_000 }, rateLimits: [] },
   }
@@ -194,9 +193,9 @@ async function sendTurn($: Engine, usage: ModelUsage, agentId?: string) {
   })
 }
 
-test('給定上一輪 token 元素，當還沒有任何一輪結束或一輪剛結束，則先隱藏、結束後立即更新，子 agent 的那一輪不算', async ($, on) => {
+test('給定上一輪 token 元素，當還沒有任何一輪結束或一輪剛結束，則先隱藏、結束後立即更新，子 agent 的那一輪不算', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['input_tokens', '|', 'cache_read_tokens', '|', 'output_tokens', '|', 'model']]) },
+    config: everySurface([['input_tokens', '|', 'cache_read_tokens', '|', 'output_tokens', '|', 'model']]),
   })
   on('turn.complete', (_, e) => ({ text: e.answer }))
 
@@ -217,9 +216,9 @@ test('給定上一輪 token 元素，當還沒有任何一輪結束或一輪剛�
   await ui.unmount()
 })
 
-test('給定狀態列已畫出，當 session.measure（context、花費、rate limit 變動），則立即重繪', async ($, on) => {
+test('給定狀態列已畫出，當 session.measure（context、花費、rate limit 變動），則立即重繪', { options: ALL_ON }, async ($, on) => {
   const options = {
-    config: { surfaces: ALL_ON, ...everySurface([['context_used_percentage', '|', 'cost']]), elements: PLAIN_COST },
+    config: { ...everySurface([['context_used_percentage', '|', 'cost']]), elements: PLAIN_COST },
     usage: { ...contextUsage(1000, 10), cost: { usd: 0.01 } } as SessionUsage,
   }
   fakeEngine(on, options)
@@ -239,10 +238,9 @@ test('給定狀態列已畫出，當 session.measure（context、花費、rate l
   await ui.unmount()
 })
 
-test('給定 context 還沒有讀數、沒有花費，當畫狀態列，則這些元素隱藏、分隔符號跟著收掉', async ($, on) => {
+test('給定 context 還沒有讀數、沒有花費，當畫狀態列，則這些元素隱藏、分隔符號跟著收掉', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['context_used_percentage', '|', 'context_tokens', '|', 'cost', '|', 'model']]),
     },
   })
@@ -252,8 +250,8 @@ test('給定 context 還沒有讀數、沒有花費，當畫狀態列，則這�
   await ui.unmount()
 })
 
-test('給定上一輪的快取用量，當畫 cache_read_tokens，則 {hit_rate} 依反向門檻變色、分母是 0 時那段不畫', async ($, on) => {
-  fakeEngine(on, { config: { surfaces: ALL_ON, ...everySurface([['cache_read_tokens']]) } })
+test('給定上一輪的快取用量，當畫 cache_read_tokens，則 {hit_rate} 依反向門檻變色、分母是 0 時那段不畫', { options: ALL_ON }, async ($, on) => {
+  fakeEngine(on, { config: everySurface([['cache_read_tokens']]) })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const ui = await mountBand($, 'desktop')
 

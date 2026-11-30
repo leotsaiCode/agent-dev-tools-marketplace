@@ -10,9 +10,9 @@ const REPO = {
   status: '# branch.head feature/x\n',
 }
 
-test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元素各有按鈕（branch 預設沒有），open 收到對應目標', async ($, on) => {
+test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元素各有按鈕（branch 預設沒有），open 收到對應目標', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'model']]) },
+    config: everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'model']]),
     cwd: '/work/my-dotfiles/claude',
     repo: REPO,
   })
@@ -35,10 +35,9 @@ test('給定內建預設動作，當畫狀態列並按下按鈕，則三個元�
   }
 })
 
-test('給定設定檔寫了 action、action_type、button，當畫狀態列並按下按鈕，則覆寫內建預設、換掉按鈕字元並替換變數', async ($, on) => {
+test('給定設定檔寫了 action、action_type、button，當畫狀態列並按下按鈕，則覆寫內建預設、換掉按鈕字元並替換變數', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['branch', 'repo_name', 'current_dir', 'cost', 'model']]),
       elements: {
         branch: { action_type: 1, action: '{remote_url}/pulls' },
@@ -70,7 +69,7 @@ test('給定設定檔寫了 action、action_type、button，當畫狀態列並�
   }
 })
 
-test('給定沒有動作、類型不認得、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕', async ($, on) => {
+test('給定沒有動作、類型不認得、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕', { options: ALL_ON }, async ($, on) => {
   const options = { config: {} as unknown, repo: { root: '/work/app', status: '# branch.head main\n' } }
   fakeEngine(on, options)
 
@@ -81,7 +80,6 @@ test('給定沒有動作、類型不認得、目標空白、用到的變數是�
     { action_type: 1, action: '  ' },
   ]) {
     options.config = {
-      surfaces: ALL_ON,
       ...everySurface([['branch', 'repo_name', 'model', 'model', 'model', 'no_such']]),
       elements: {
         repo_name: { action: '{remote_url}/pulls' },
@@ -98,10 +96,9 @@ test('給定沒有動作、類型不認得、目標空白、用到的變數是�
   }
 })
 
-test('給定前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，按得到同一個', async ($, on) => {
+test('給定前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，按得到同一個', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([
         ['file_changes', '|', 'current_dir'],
         ['repo_name', '|', 'current_dir'],

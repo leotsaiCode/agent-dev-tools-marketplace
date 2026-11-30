@@ -1,11 +1,12 @@
 // 共用核心的測試：介面開關、分隔符號收合、不認得的元素、color 覆寫、設定檔壞掉、每次重繪重讀設定檔。
 // 這張 ticket 只有 model 那組元素，所以拿它們當受測元素。
 import { expect, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 import { ALL_ON, everySurface, COLORS, SHARED_CONFIG_PATH, SURFACES, fakeEngine, mountBand, mountStatusline, rowTexts, sendEffort, textColors } from './helper'
 
-test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫（vscode 改用 Pane）', async ($, on) => {
-  fakeEngine(on, { config: { surfaces: ALL_ON, ...everySurface([['model']]) } })
+test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫（vscode 改用 Pane）', { options: ALL_ON }, async ($, on) => {
+  fakeEngine(on, { config: everySurface([['model']]) })
 
   const ui = await mountBand($, 'vscode')
   expect(await rowTexts(ui)).toEqual([])
@@ -13,21 +14,55 @@ test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫
   await ui.unmount()
 })
 
-test('給定只開部分介面，當各介面畫狀態列，則只有開啟的介面會畫，沒寫到的介面（含 terminal）視為關閉', async ($, on) => {
-  fakeEngine(on, { config: { surfaces: { desktop: true }, ...everySurface([['model']]) } })
-  const drawn = { terminal: [], desktop: ['Opus 4.5'], vscode: [] }
+// 四個介面都有一排 model 的設定。
+const MODEL_EVERYWHERE = { rows: { terminal: [['model']], desktop: [['model']], vscode: [['model']], mobile: [['model']] } }
 
-  for (const surface of SURFACES) {
-    const ui = await mountBand($, surface)
-    expect(await rowTexts(ui)).toEqual(drawn[surface])
+// 在四個介面各畫一次（vscode 畫 Pane，其他畫提示框上方），讀出每個介面畫出的排。
+// 輸入：測試的 $；回傳：介面 → 每排文字。
+async function drawnOnEverySurface($: Engine) {
+  const drawn: Record<string, string[]> = {}
+  for (const surface of [...SURFACES, 'mobile'] as const) {
+    const ui = surface === 'mobile' ? await mountBand($, surface) : await mountStatusline($, surface)
+    drawn[surface] = await rowTexts(ui)
     await ui.unmount()
   }
+  return drawn
+}
+
+test('給定沒有設定介面開關，當各介面畫狀態列，則用預設值：desktop、vscode 畫，terminal、mobile 不畫', async ($, on) => {
+  fakeEngine(on, { config: MODEL_EVERYWHERE })
+
+  expect(await drawnOnEverySurface($)).toEqual({ terminal: [], desktop: ['Opus 4.5'], vscode: ['Opus 4.5'], mobile: [] })
 })
 
-test('給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連續的分隔符號收掉，整排空了就不畫', async ($, on) => {
+test(
+  '給定只開 terminal 與 mobile，當各介面畫狀態列，則關閉的介面不論有沒有排都不畫',
+  { options: { show_on_desktop: false, show_on_vscode: false, show_on_terminal: true, show_on_mobile: true } },
+  async ($, on) => {
+    fakeEngine(on, { config: MODEL_EVERYWHERE })
+
+    expect(await drawnOnEverySurface($)).toEqual({ terminal: ['Opus 4.5'], desktop: [], vscode: [], mobile: ['Opus 4.5'] })
+  },
+)
+
+test('給定介面開關開著但該介面沒有排，當畫狀態列，則不畫、不寫 log', { options: ALL_ON }, async ($, on) => {
+  const { logs } = fakeEngine(on, { config: { rows: { desktop: [['model']] } } })
+
+  const ui = await mountBand($, 'mobile')
+  expect(await rowTexts(ui)).toEqual([])
+  await ui.unmount()
+  expect(logs).toEqual([])
+})
+
+test('給定共用設定檔寫了舊的 surfaces 物件，當各介面畫狀態列，則不認得它、照介面開關畫', async ($, on) => {
+  fakeEngine(on, { config: { ...MODEL_EVERYWHERE, surfaces: { terminal: true, desktop: false, vscode: false, mobile: true } } })
+
+  expect(await drawnOnEverySurface($)).toEqual({ terminal: [], desktop: ['Opus 4.5'], vscode: ['Opus 4.5'], mobile: [] })
+})
+
+test('給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連續的分隔符號收掉，整排空了就不畫', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([
         ['|', 'effort', '|', 'model', '|', 'effort', '|', '|', 'model', '|'],
         ['effort', '|', 'effort'],
@@ -45,9 +80,9 @@ test('給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連�
   }
 })
 
-test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?名稱', async ($, on) => {
+test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?名稱', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'no_such', 'typo_x']]) },
+    config: everySurface([['model', '|', 'no_such', 'typo_x']]),
   })
 
   for (const surface of SURFACES) {
@@ -58,10 +93,9 @@ test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?
   }
 })
 
-test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、物件只改寫到的部位', async ($, on) => {
+test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、物件只改寫到的部位', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['model'], ['effort'], ['model_with_effort']]),
       elements: {
         model: { color: '#111111' },
@@ -215,15 +249,15 @@ test('給定排裡有不是字串的項目，當畫狀態列，則畫成 crit �
   expect(logs[1]).toMatch(/rows\.desktop.*第 2 排第 3 個/)
 })
 
-test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新讀設定檔並畫出新內容', async ($, on) => {
-  const options = { config: { surfaces: ALL_ON, ...everySurface([['model']]) } as unknown }
+test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新讀設定檔並畫出新內容', { options: ALL_ON }, async ($, on) => {
+  const options = { config: everySurface([['model']]) as unknown }
   fakeEngine(on, options)
 
   const before = await mountBand($, 'desktop')
   expect(await rowTexts(before)).toEqual(['Opus 4.5'])
   await before.unmount()
 
-  options.config = { surfaces: ALL_ON, ...everySurface([['model', '|', 'oops']]) }
+  options.config = everySurface([['model', '|', 'oops']])
   const after = await mountBand($, 'desktop')
   expect(await rowTexts(after)).toEqual(['Opus 4.5 | ?oops'])
   await after.unmount()
