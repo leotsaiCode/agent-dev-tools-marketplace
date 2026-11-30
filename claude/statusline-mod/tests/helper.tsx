@@ -50,8 +50,11 @@ export const DEFAULTS = {
   },
   elements: {
     model: { color: '#D97857' },
-    branch: { color: '#00bcd4' },
-    cost: { color: '#af5fff', action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
+    current_dir: { action: true, folder: '{current_dir}' },
+    repo_name: { action: true, folder: '{repo_root}' },
+    remote_repo_name: { action: true, url: '{remote_url}' },
+    branch: { color: '#00bcd4', action: false, url: '{remote_url}/tree/{branch}' },
+    cost: { color: '#af5fff', action: false, url: 'https://console.anthropic.com/settings/cost' },
     file_changes: {
       statusColors: { staged: '#00a000', modified: '#c4a000', untracked: '#5fe611', added: '#00a000', deleted: '#d23a3a' },
     },
@@ -75,7 +78,8 @@ export const DEFAULTS = {
     seven_day: ['7d {percent}%', '(in {reset})'],
     session_duration: 'Session: {duration}',
     input_tokens: 'Input: {tokens} tok',
-    cache_read_tokens: ['Cache: {tokens} tok', '({hit_rate}%)'],
+    cache_read_tokens: 'Cache: {tokens} tok',
+    cache_hit_rate: '({percent}%)',
     output_tokens: 'Output: {tokens} tok',
     cache_countdown: 'Cache {left}',
   },
@@ -95,8 +99,8 @@ export const COLORS = {
   cost: '#af5fff',
 }
 
-// 拿掉預設設定給 cost 的按鈕的 elements 片段，測 cost 本身的格式與顏色時用。
-export const PLAIN_COST = { cost: { action_type: 0 } }
+// 測 cost 本身的格式與顏色時用的 elements 片段：cost 預設已沒有按鈕，照預設設定畫即可。
+export const PLAIN_COST = {}
 
 // 假 engine 的選項。
 // config：共用設定檔裡 `statusline-mod` 那一段；給了就寫成 { "statusline-mod": config } 的共用設定檔。

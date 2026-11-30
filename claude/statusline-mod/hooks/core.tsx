@@ -21,13 +21,13 @@ export type ElementRender = () => Values | null
 // 元素表：元素名稱 → 實作。
 export type ElementTable = Record<string, ElementRender>
 
-// 設定的 elements.<名稱>：該元素的 color、format、action_type、action、button（使用者可能寫錯成任何值）。
+// 設定的 elements.<名稱>：該元素的 color、format、action、url、folder（使用者可能寫錯成任何值）。
 export type ElementOptions = {
   color?: unknown
   format?: unknown
-  action_type?: unknown
   action?: unknown
-  button?: unknown
+  url?: unknown
+  folder?: unknown
 }
 
 // 畫一個介面要用的設定。rows：這個介面每個 row 依序列出的元素名稱（使用者可能寫成非字串）；
@@ -201,7 +201,7 @@ export async function drawRows(
       const parts = renderElement(item, options)
       if (parts === null) continue
       // 不認得的元素（畫成 ?名稱）不畫按鈕。
-      const action = item in table ? resolveAction(item, options, vars) : null
+      const action = item in table ? resolveAction(options, vars) : null
       items.push({ parts, action, key })
     }
     const kept = collapseSeparators(items)
