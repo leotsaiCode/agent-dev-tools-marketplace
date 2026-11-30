@@ -30,7 +30,8 @@ const API_KEY: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rate
 
 test(
   '給定訂閱帳號，當時間經過，則倒數 60 分鐘，剩 5 分鐘內變 warn 色並顯示到秒，過期顯示 expired（crit 色）',
-  { options: ALL_ON },
+  // The mock clock runs every 5 s git poll and 10 s redraw over an hour; CI runners need more than the 5 s default.
+  { options: ALL_ON, timeoutMs: 20_000 },
   async ($, on) => {
     const clock = mock.clock(on)
     fakeEngine(on, {
@@ -143,7 +144,8 @@ async function endTurn($: Engine) {
 
 test(
   '給定閒置中，當時間經過，則每 10 秒重繪倒數，剩 5 分鐘時發一則系統通知（每次請求只發一次），內容寫 repo 或目錄名稱',
-  { options: ALL_ON },
+  // The mock clock runs every 5 s git poll and 10 s redraw over an hour; CI runners need more than the 5 s default.
+  { options: ALL_ON, timeoutMs: 20_000 },
   async ($, on) => {
     const clock = mock.clock(on)
     on('turn.complete', (_, e) => ({ text: e.answer }))
