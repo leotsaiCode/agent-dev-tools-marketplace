@@ -181,7 +181,9 @@ function runCheck(argv: string[], label: string): void {
   const output = `${run.stdout.toString()}${run.stderr.toString()}`.trim().split("\n");
   console.log(
     output
-      .slice(-30)
+      // Drop passing tests so a failure's name and error are not cut off by the tail.
+      .filter((line) => !line.trimStart().startsWith("(pass)"))
+      .slice(-60)
       .map((line) => `       ${line}`)
       .join("\n"),
   );
