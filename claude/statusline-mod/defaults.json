@@ -1,5 +1,4 @@
 {
-  "surfaces": { "terminal": false, "desktop": true, "vscode": true },
   "rows": {
     "terminal": [
       [ "remote_repo_name", "|", "branch", "|", "file_changes", "|", "five_hour", "|", "seven_day" ],

@@ -10,9 +10,9 @@ const REPO = {
   status: '# branch.head feature/x\n',
 }
 
-test('給定預設設定，當畫狀態列並按下按鈕，則 current_dir、repo_name、remote_repo_name 各有按鈕（branch、cost 預設關），open 收到對應目標', async ($, on) => {
+test('給定預設設定，當畫狀態列並按下按鈕，則 current_dir、repo_name、remote_repo_name 各有按鈕（branch、cost 預設關），open 收到對應目標', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'cost', 'model']]) },
+    config: everySurface([['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'cost', 'model']]),
     usage: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } },
     cwd: '/work/my-dotfiles/claude',
     repo: REPO,
@@ -36,10 +36,9 @@ test('給定預設設定，當畫狀態列並按下按鈕，則 current_dir、re
   }
 })
 
-test('給定 branch、cost 只寫 action: true，當畫狀態列並按下按鈕，則用預設設定裡的目標（分支頁、帳單頁）', async ($, on) => {
+test('給定 branch、cost 只寫 action: true，當畫狀態列並按下按鈕，則用預設設定裡的目標（分支頁、帳單頁）', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['branch', 'cost']]),
       elements: { branch: { action: true }, cost: { action: true } },
     },
@@ -62,10 +61,9 @@ test('給定 branch、cost 只寫 action: true，當畫狀態列並按下按鈕�
   }
 })
 
-test('給定設定檔寫了 action、url、folder，當畫狀態列並按下按鈕，則 url 優先於 folder、按鈕字元依目標種類、替換變數、action: false 關掉預設', async ($, on) => {
+test('給定設定檔寫了 action、url、folder，當畫狀態列並按下按鈕，則 url 優先於 folder、按鈕字元依目標種類、替換變數、action: false 關掉預設', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['branch', 'repo_name', 'current_dir', 'model']]),
       elements: {
         branch: { action: true, url: '{remote_url}/pulls' },
@@ -94,7 +92,7 @@ test('給定設定檔寫了 action、url、folder，當畫狀態列並按下按�
   }
 })
 
-test('給定 action 不是 true、沒有 url 也沒有 folder、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕也不寫 log', async ($, on) => {
+test('給定 action 不是 true、沒有 url 也沒有 folder、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕也不寫 log', { options: ALL_ON }, async ($, on) => {
   const options = { config: {} as unknown, repo: { root: '/work/app', status: '# branch.head main\n' } }
   const { logs } = fakeEngine(on, options)
 
@@ -107,7 +105,6 @@ test('給定 action 不是 true、沒有 url 也沒有 folder、目標空白、�
     { action: true, url: 42, folder: 7 },
   ]) {
     options.config = {
-      surfaces: ALL_ON,
       ...everySurface([['branch', 'repo_name', 'model', 'no_such']]),
       elements: {
         branch: { action: true },
@@ -126,10 +123,9 @@ test('給定 action 不是 true、沒有 url 也沒有 folder、目標空白、�
   expect(logs).toEqual([])
 })
 
-test('給定同一元素在多排且前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，多排的動作相同', async ($, on) => {
+test('給定同一元素在多排且前面的元素隱藏，當重繪，則按鈕 key 仍以設定檔的排與位置編號、唯一不換號，多排的動作相同', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([
         ['file_changes', '|', 'current_dir'],
         ['repo_name', '|', 'current_dir'],

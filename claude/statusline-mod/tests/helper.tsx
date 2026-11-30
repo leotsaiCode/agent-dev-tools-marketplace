@@ -8,8 +8,8 @@ import type { Engine } from 'claude-code/testing'
 export const SURFACES = ['terminal', 'desktop', 'vscode'] as const
 export type Surface = (typeof SURFACES)[number]
 
-// 三種介面全開的 surfaces。
-export const ALL_ON = { terminal: true, desktop: true, vscode: true }
+// 四個介面開關全開的 userConfig，給 test(name, { options: ALL_ON }, body) 用；不給 options 時用 manifest 的預設值。
+export const ALL_ON = { show_on_desktop: true, show_on_vscode: true, show_on_terminal: true, show_on_mobile: true }
 
 // 假的家目錄；共用設定檔在 `${HOME}/.claude/agent-dev-tools.json`。
 export const HOME = '/home/me'
@@ -25,7 +25,6 @@ export function everySurface(rows: unknown) {
 // 測試 kit 只能 import mod 目錄內的程式檔（不能 import JSON，也沒有真的檔案系統），所以只能放副本。
 // 改了正式檔案要跟著改這裡（或反過來）。
 export const DEFAULTS = {
-  surfaces: { terminal: false, desktop: true, vscode: true },
   rows: {
     terminal: [
       ['remote_repo_name', '|', 'branch', '|', 'file_changes', '|', 'five_hour', '|', 'seven_day'],
@@ -201,7 +200,7 @@ export async function sendEffort($: Engine, level: string, agentId?: string) {
 
 // 在指定介面把提示框上方的狀態列（AbovePrompt）畫出來。
 // 輸入：測試的 $ 與介面；回傳：掛好的畫面，可用 find / findAll 讀內容。
-export function mountBand($: Engine, surface: Surface) {
+export function mountBand($: Engine, surface: Surface | 'mobile') {
   return $.ui.mount({
     plugin: 'statusline-mod',
     surface,

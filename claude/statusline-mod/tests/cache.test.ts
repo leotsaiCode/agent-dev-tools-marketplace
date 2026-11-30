@@ -18,11 +18,11 @@ const SUBSCRIPTION: SessionUsage = {
 }
 const API_KEY: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rateLimits: [] }
 
-test('給定訂閱帳號，當時間經過，則倒數 60 分鐘，剩 5 分鐘內變 warn 色並顯示到秒，過期顯示 expired（crit 色）', async ($, on) => {
+test('給定訂閱帳號，當時間經過，則倒數 60 分鐘，剩 5 分鐘內變 warn 色並顯示到秒，過期顯示 expired（crit 色）', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   fakeEngine(on, {
     ownsClock: true,
-    config: { surfaces: ALL_ON, ...everySurface([['cache_countdown', '|', 'model']]) },
+    config: everySurface([['cache_countdown', '|', 'model']]),
     usage: SUBSCRIPTION,
   })
   await clock.set(NOW)
@@ -52,11 +52,11 @@ test('給定訂閱帳號，當時間經過，則倒數 60 分鐘，剩 5 分鐘�
   }
 })
 
-test('給定 API key（沒有 rate limit），當主對話送出請求，則倒數 5 分鐘、一開始就在門檻內（warn 色），子 agent 的請求不重新起算', async ($, on) => {
+test('給定 API key（沒有 rate limit），當主對話送出請求，則倒數 5 分鐘、一開始就在門檻內（warn 色），子 agent 的請求不重新起算', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   fakeEngine(on, {
     ownsClock: true,
-    config: { surfaces: ALL_ON, ...everySurface([['cache_countdown']]) },
+    config: everySurface([['cache_countdown']]),
     usage: API_KEY,
   })
   await clock.set(NOW)
@@ -81,12 +81,11 @@ test('給定 API key（沒有 rate limit），當主對話送出請求，則倒�
   await ui.unmount()
 })
 
-test('給定設定檔最上層寫了 cache_ttl_minutes 與 cache_warn_minutes，當畫 cache_countdown，則覆寫預設的 60/5/5 分鐘', async ($, on) => {
+test('給定設定檔最上層寫了 cache_ttl_minutes 與 cache_warn_minutes，當畫 cache_countdown，則覆寫預設的 60/5/5 分鐘', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   fakeEngine(on, {
     ownsClock: true,
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['cache_countdown']]),
       cache_ttl_minutes: { subscription: 30, api_key: 15 },
       cache_warn_minutes: 2,
@@ -120,12 +119,12 @@ async function endTurn($: Engine) {
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
 }
 
-test('給定閒置中，當時間經過，則每 10 秒重繪倒數，剩 5 分鐘時發一則系統通知（每次請求只發一次），內容寫 repo 或目錄名稱', async ($, on) => {
+test('給定閒置中，當時間經過，則每 10 秒重繪倒數，剩 5 分鐘時發一則系統通知（每次請求只發一次），內容寫 repo 或目錄名稱', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   fakeEngine(on, {
     ownsClock: true,
-    config: { surfaces: ALL_ON, ...everySurface([['cache_countdown']]) },
+    config: everySurface([['cache_countdown']]),
     usage: SUBSCRIPTION,
   })
   const notes = collectNotifications(on)
@@ -153,12 +152,12 @@ test('給定閒置中，當時間經過，則每 10 秒重繪倒數，剩 5 分�
   await ui.unmount()
 })
 
-test('給定這一輪還在跑（還沒 turn.complete）或快取壽命不比門檻長（API key 5 分鐘），當進入提醒時間，則不發通知', async ($, on) => {
+test('給定這一輪還在跑（還沒 turn.complete）或快取壽命不比門檻長（API key 5 分鐘），當進入提醒時間，則不發通知', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const options = {
     ownsClock: true,
-    config: { surfaces: ALL_ON, ...everySurface([['cache_countdown']]) },
+    config: everySurface([['cache_countdown']]),
     usage: SUBSCRIPTION,
   }
   fakeEngine(on, options)

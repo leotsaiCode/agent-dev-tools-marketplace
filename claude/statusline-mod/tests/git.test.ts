@@ -19,9 +19,9 @@ const DIRTY_STATUS = [
 
 const ALL_GIT = ['current_dir', 'repo_name', 'remote_repo_name', 'branch', 'file_changes']
 
-test('給定在 repo 裡，當畫五個 git 元素，則以經典狀態列的格式與顏色畫出', async ($, on) => {
+test('給定在 repo 裡，當畫五個 git 元素，則以經典狀態列的格式與顏色畫出', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface(ALL_GIT.map(name => [name])) },
+    config: everySurface(ALL_GIT.map(name => [name])),
     cwd: '/work/my-dotfiles/claude',
     repo: {
       root: '/work/my-dotfiles',
@@ -58,10 +58,9 @@ test('給定在 repo 裡，當畫五個 git 元素，則以經典狀態列的格
   }
 })
 
-test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數量為 0 的部分、color 物件可分別覆寫', async ($, on) => {
+test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數量為 0 的部分、color 物件可分別覆寫', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['branch', '|', 'file_changes']]),
       elements: { file_changes: { color: { staged: '#111111', untracked: '#333333' } } },
     },
@@ -87,9 +86,9 @@ test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數�
   }
 })
 
-test('給定沒有變更且是 detached HEAD，當畫狀態列，則 file_changes 隱藏、排尾分隔符號收掉，分支顯示 HEAD', async ($, on) => {
+test('給定沒有變更且是 detached HEAD，當畫狀態列，則 file_changes 隱藏、排尾分隔符號收掉，分支顯示 HEAD', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['branch', '|', 'file_changes']]) },
+    config: everySurface([['branch', '|', 'file_changes']]),
     repo: { root: '/work/app', status: '# branch.oid 1234567\n# branch.head (detached)\n' },
   })
 
@@ -98,9 +97,9 @@ test('給定沒有變更且是 detached HEAD，當畫狀態列，則 file_change
   await ui.unmount()
 })
 
-test('給定 HTTPS remote，當畫 remote_repo_name 與 repo_name 並按下 remote 按鈕，則顯示去掉 .git 的 repo、按鈕打開 owner/repo 網址，repo_name 是 toplevel 目錄名稱', async ($, on) => {
+test('給定 HTTPS remote，當畫 remote_repo_name 與 repo_name 並按下 remote 按鈕，則顯示去掉 .git 的 repo、按鈕打開 owner/repo 網址，repo_name 是 toplevel 目錄名稱', { options: ALL_ON }, async ($, on) => {
   const { opened } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['repo_name', '|', 'remote_repo_name']]) },
+    config: everySurface([['repo_name', '|', 'remote_repo_name']]),
     repo: {
       root: '/work/local-name',
       remote: 'https://gitlab.com/team/project.git',
@@ -116,9 +115,9 @@ test('給定 HTTPS remote，當畫 remote_repo_name 與 repo_name 並按下 remo
   await ui.unmount()
 })
 
-test('給定 repo 沒有 origin，當畫 remote_repo_name，則隱藏', async ($, on) => {
+test('給定 repo 沒有 origin，當畫 remote_repo_name，則隱藏', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['repo_name', '|', 'remote_repo_name']]) },
+    config: everySurface([['repo_name', '|', 'remote_repo_name']]),
     repo: { root: '/work/local-name', status: '# branch.head main\n' },
   })
 
@@ -127,13 +126,13 @@ test('給定 repo 沒有 origin，當畫 remote_repo_name，則隱藏', async ($
   await ui.unmount()
 })
 
-test('給定切換分支或改檔案，當重繪，則 5 秒內反映到畫面、5 秒前仍用快取', async ($, on) => {
+test('給定切換分支或改檔案，當重繪，則 5 秒內反映到畫面、5 秒前仍用快取', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   const repo = { root: '/work/app', status: '# branch.head main\n' }
   fakeEngine(on, {
     ownsClock: true,
-    config: { surfaces: ALL_ON, ...everySurface([['branch', '|', 'file_changes']]) },
+    config: everySurface([['branch', '|', 'file_changes']]),
     repo,
   })
   await $.session.start({ cwd: '/work/app', surface: 'desktop', isInteractive: true })
@@ -149,11 +148,11 @@ test('給定切換分支或改檔案，當重繪，則 5 秒內反映到畫面�
   await ui.unmount()
 })
 
-test('給定 repo 已改變，當一輪對話結束（turn.complete），則立即重取 git、不必等 5 秒', async ($, on) => {
+test('給定 repo 已改變，當一輪對話結束（turn.complete），則立即重取 git、不必等 5 秒', { options: ALL_ON }, async ($, on) => {
   mock.clock(on)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const repo = { root: '/work/app', status: '# branch.head main\n' }
-  fakeEngine(on, { ownsClock: true, config: { surfaces: ALL_ON, ...everySurface([['branch']]) }, repo })
+  fakeEngine(on, { ownsClock: true, config: everySurface([['branch']]), repo })
 
   const ui = await mountBand($, 'desktop')
   expect(await rowTexts(ui)).toEqual(['main'])
@@ -164,10 +163,10 @@ test('給定 repo 已改變，當一輪對話結束（turn.complete），則立�
   await ui.unmount()
 })
 
-test('給定沒有 session.start（例如 mod 在 session 進行中才載入），當第一次重繪，則開始每 5 秒輪詢', async ($, on) => {
+test('給定沒有 session.start（例如 mod 在 session 進行中才載入），當第一次重繪，則開始每 5 秒輪詢', { options: ALL_ON }, async ($, on) => {
   const clock = mock.clock(on)
   const repo = { root: '/work/app', status: '# branch.head main\n' }
-  fakeEngine(on, { ownsClock: true, config: { surfaces: ALL_ON, ...everySurface([['branch']]) }, repo })
+  fakeEngine(on, { ownsClock: true, config: everySurface([['branch']]), repo })
 
   const ui = await mountBand($, 'desktop')
   expect(await rowTexts(ui)).toEqual(['main'])
@@ -178,10 +177,9 @@ test('給定沒有 session.start（例如 mod 在 session 進行中才載入）�
   await ui.unmount()
 })
 
-test('給定不在 repo，當畫狀態列，則 git 元素隱藏、分隔符號收合，current_dir 照常顯示', async ($, on) => {
+test('給定不在 repo，當畫狀態列，則 git 元素隱藏、分隔符號收合，current_dir 照常顯示', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([
         ['current_dir', '|', 'repo_name', '|', 'remote_repo_name', '|', 'branch', '|', 'file_changes'],
         ['repo_name', '|', 'branch'],
@@ -197,10 +195,9 @@ test('給定不在 repo，當畫狀態列，則 git 元素隱藏、分隔符號�
   }
 })
 
-test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，則另外計數，color 物件可用 added／deleted 覆寫', async ($, on) => {
+test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，則另外計數，color 物件可用 added／deleted 覆寫', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
     config: {
-      surfaces: ALL_ON,
       ...everySurface([['file_changes']]),
       elements: { file_changes: { color: { deleted: '#222222' } } },
     },
@@ -233,9 +230,9 @@ test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，�
   }
 })
 
-test('給定不在 repo，當畫 no_git，則顯示經典狀態列的 (no git)', async ($, on) => {
+test('給定不在 repo，當畫 no_git，則顯示經典狀態列的 (no git)', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['current_dir', 'branch', 'no_git']]) },
+    config: everySurface([['current_dir', 'branch', 'no_git']]),
     cwd: '/tmp/scratch',
   })
   const ui = await mountStatusline($, 'desktop')
@@ -244,9 +241,9 @@ test('給定不在 repo，當畫 no_git，則顯示經典狀態列的 (no git)',
   await ui.unmount()
 })
 
-test('給定在 repo 裡，當畫 no_git，則隱藏', async ($, on) => {
+test('給定在 repo 裡，當畫 no_git，則隱藏', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['branch', 'no_git']]) },
+    config: everySurface([['branch', 'no_git']]),
     repo: { root: '/work/app', status: DIRTY_STATUS },
   })
   const ui = await mountStatusline($, 'desktop')

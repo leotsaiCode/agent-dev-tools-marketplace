@@ -1,11 +1,10 @@
 // VS Code 的 Mod 狀態列：VS Code 不畫提示框上方的狀態列，所以改在一個 Pane 裡畫同一棵 tree。
-// vscode 接上時（session 開始時已接上，或之後才 attach），設定的 surfaces.vscode 為 true 就自動打開；
+// vscode 接上時（session 開始時已接上，或之後才 attach），介面開關 show_on_vscode 開著就自動打開；
 // 使用者自己關掉之後，這個 session 不再自動打開。
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface, On, PluginOptions } from 'claude-code'
 
-import { loadSettings } from './config'
-import { drawStatusline } from './core'
+import { drawStatusline, isSurfaceShown } from './core'
 
 // Pane 的 id 與標題。
 const PANE_ID = 'statusline'
@@ -19,30 +18,28 @@ const paneClosedByPerson = atom(
   false,
 )
 
-// 使用者沒關掉過、而且設定的 surfaces.vscode 為 true 時，打開 Pane。
-// 輸入：$；回傳：無（等 $.ui.open 完成）。
-async function openPaneIfEnabled($: EngineInterface) {
-  if (await read($, paneClosedByPerson)) return
-  const settings = await loadSettings($)
-  if (settings.surfaces.vscode !== true) return
+// 使用者沒關掉過、而且介面開關 show_on_vscode 開著時，打開 Pane。
+// 輸入：$、register 收到的 options；回傳：無（等 $.ui.open 完成）。
+async function openPaneIfEnabled($: EngineInterface, options: PluginOptions) {
+  if (!isSurfaceShown(options, 'vscode') || (await read($, paneClosedByPerson))) return
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
 }
 
 // session 開始時 vscode 已經接上：打開 Pane。由 register.tsx 唯一的 session.start hook 呼叫
 // （同一個 module 不能對 session.start 註冊兩次）。
-// 輸入：$；回傳：無（等 Pane 打開完成）。
-export async function openPaneOnStart($: EngineInterface) {
-  if ((await $.session.surfaces()).includes('vscode')) await openPaneIfEnabled($)
+// 輸入：$、register 收到的 options；回傳：無（等 Pane 打開完成）。
+export async function openPaneOnStart($: EngineInterface, options: PluginOptions) {
+  if ((await $.session.surfaces()).includes('vscode')) await openPaneIfEnabled($, options)
 }
 
 // 註冊 Pane 相關的 hook。
-// 輸入：register 收到的 on；回傳：無。
-export function trackPane(on: On) {
+// 輸入：register 收到的 on 與 options（介面開關）；回傳：無。
+export function trackPane(on: On, options: PluginOptions) {
   // vscode 之後才接上：打開 Pane。
   // 輸入：$、e（接上的介面）、next；回傳：next(e) 的結果。
   on('session.attach', { surface: 'vscode' }, async ($, e, next) => {
     const attached = await next(e)
-    await openPaneIfEnabled($)
+    await openPaneIfEnabled($, options)
     return attached
   })
 
@@ -52,7 +49,7 @@ export function trackPane(on: On) {
   // 不交給 next(e)：這個 Pane 是 mod 自己開的，engine 底下沒有它的畫面，畫不出東西時 engine 會關掉 Pane。
   // 輸入：$、e（哪個介面、Pane 的大小等）；回傳：要畫的 tree。
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
-    const tree = e.surface === 'vscode' ? await drawStatusline($, e) : null
+    const tree = e.surface === 'vscode' ? await drawStatusline($, e, options) : null
     if (tree !== null) return tree
     const { Text } = $.ui.resolve(e)
     return <Text dimColor>{EMPTY_HINT}</Text>
