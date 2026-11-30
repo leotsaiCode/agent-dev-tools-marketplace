@@ -3,14 +3,13 @@
 // 壞掉時只退回預設、寫一行 log，不會丟錯（預設設定本身壞掉是 plugin bug，直接丟錯）。
 import type { EngineInterface } from 'claude-code'
 
-// 合併後的設定。型別錯的頂層欄位與 rows.<介面> 已退回預設，再往下的值（顏色、模板、元素設定、排裡的項目）
+// 合併後的設定。型別錯的頂層欄位與 rows.<介面> 已退回預設，再往下的值（顏色、元素設定、排裡的項目）
 // 仍可能是任何值，由用的地方檢查。
 export type Settings = {
   surfaces: Record<string, unknown>
   rows: Record<string, unknown[][]>
   colors: Record<string, unknown>
   elements: Record<string, unknown>
-  formats: Record<string, unknown>
   cache_ttl_minutes: Record<string, unknown>
   cache_warn_minutes: number
 }

@@ -1,7 +1,7 @@
 // 快取倒數這組元素：cache_countdown（主對話的 prompt cache 還剩多久到期）。
 // 從主對話最後一次送出模型請求（turn.step）的時間起算，子 agent 的請求不算；
 // 快取壽命依帳號種類（有 rate limit 資料就是訂閱）取設定的 cache_ttl_minutes。
-// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則同經典狀態列（claude/statusline/）。
+// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則同經典狀態列（claude/statusline/）。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnCompleteInput, TurnStepInput } from 'claude-code'
 

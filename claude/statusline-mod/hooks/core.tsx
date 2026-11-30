@@ -1,4 +1,4 @@
-// Mod 狀態列的共用核心：依設定套用文字模板與顏色覆寫、收合分隔符號、把每個 row畫成 tree。
+// Mod 狀態列的共用核心：套用固定的文字模板與設定的顏色覆寫、收合分隔符號、把每個 row畫成 tree。
 // 各組元素（elements/ 底下）只負責「算出每個佔位的值與它該用哪個顏色」，其餘都在這裡處理。
 import type { EngineInterface, RenderInput } from 'claude-code'
 
@@ -22,18 +22,17 @@ export type ElementRender = () => Values | null
 // 元素表：元素名稱 → 實作。
 export type ElementTable = Record<string, ElementRender>
 
-// 設定的 elements.<名稱>：該元素的 color、format、action_type、action、button（使用者可能寫錯成任何值）。
+// 設定的 elements.<名稱>：該元素的 color、action_type、action、button（使用者可能寫錯成任何值）。
 export type ElementOptions = {
   color?: unknown
-  format?: unknown
   action_type?: unknown
   action?: unknown
   button?: unknown
 }
 
 // 畫一個介面要用的設定。rows：這個介面每個 row 依序列出的元素名稱（使用者可能寫成非字串）；
-// formats：元素名稱 → 文字模板；elements：元素名稱 → 元素設定。
-type SurfaceConfig = { surface: string; rows: unknown[][]; formats: Record<string, unknown>; elements: Record<string, unknown> }
+// elements：元素名稱 → 元素設定。
+type SurfaceConfig = { surface: string; rows: unknown[][]; elements: Record<string, unknown> }
 
 // 顏色表：設定 colors 的 key → hex 色碼。
 type Colors = Record<string, string>
@@ -47,13 +46,28 @@ const THRESHOLD_KEYS = new Set(['ok', 'warn', 'crit'])
 // 模板裡的佔位寫法 `{名稱}`。
 const PLACEHOLDER = /\{(\w+)\}/g
 
-// 把設定檔裡的模板正規化成「段落」陣列：字串是一段，字串陣列是多段；其他寫法回傳 null。
-// 輸入：設定檔的模板值；回傳：段落陣列或 null。
-function toSegments(format: unknown): string[] | null {
-  if (typeof format === 'string') return [format]
-  // every 的閉包：輸入一段；回傳它是不是字串。
-  if (Array.isArray(format) && format.every(segment => typeof segment === 'string')) return format
-  return null
+// 每個元素固定的文字模板（使用者不能覆寫）：元素名稱 → 段落陣列。
+// 每段可含佔位 `{名稱}`；某段的佔位沒資料時整段不畫，留下的段之間補一個空白。
+const TEMPLATES: Record<string, string[]> = {
+  model: ['{model}'],
+  effort: ['[{effort}]'],
+  model_with_effort: ['{model}', '[{effort}]'],
+  current_dir: ['{dir}'],
+  repo_name: ['{repo}'],
+  remote_repo_name: ['{remote_repo}'],
+  branch: ['{branch}'],
+  no_git: ['(no git)'],
+  file_changes: ['●{staged}', '~{modified}', '?{untracked}', '+{added}', '-{deleted}'],
+  context_used_percentage: ['Ctx {percent}%'],
+  context_tokens: ['({tokens} input tokens)'],
+  cost: ['${usd}'],
+  five_hour: ['5h {percent}%', '(in {reset})'],
+  seven_day: ['7d {percent}%', '(in {reset})'],
+  session_duration: ['Session: {duration}'],
+  input_tokens: ['Input: {tokens} tok'],
+  cache_read_tokens: ['Cache: {tokens} tok', '({hit_rate}%)'],
+  output_tokens: ['Output: {tokens} tok'],
+  cache_countdown: ['Cache {left}'],
 }
 
 // 把模板的各段落填上佔位的值，拆成一串值（字面文字是用 label 色的值）。
@@ -146,19 +160,16 @@ export async function drawRows(
   }
 
   // 算出一個元素要畫的文字段：不認得的名稱畫成 crit 色的 `?名稱`，沒資料回傳 null。
-  // 模板取元素自己的 format，沒有就取 formats 裡的；兩者都沒有（或寫錯）時寫 log，退回只顯示各佔位的值。
+  // 模板取 TEMPLATES 裡固定的那一份（設定的 formats 與元素 format 一律不看）。
   // 輸入：元素名稱、它的元素設定；回傳：套好顏色的文字段，或 null。
   const renderElement = (name: string, options: ElementOptions): Part[] | null => {
     const render = table[name]
     if (render === undefined) return [toPart({ text: `?${name}`, color: 'crit' })]
     const values = render()
     if (values === null) return null
-    let segments = toSegments(options.format ?? config.formats[name])
-    if (segments === null) {
-      logOnce($, `"${String(name)}" 沒有可用的模板（formats 缺少或寫錯），只顯示數值`)
-      // map 的閉包：輸入佔位名稱；回傳只含這個佔位的一段模板 `{名稱}`。
-      segments = Object.keys(values).map(key => `{${key}}`)
-    }
+    // 元素表有、TEMPLATES 漏寫是 plugin bug：退回各佔位各一段，至少畫得出數值。
+    // map 的閉包：輸入佔位名稱；回傳只含這個佔位的一段模板 `{名稱}`。
+    const segments = TEMPLATES[name] ?? Object.keys(values).map(key => `{${key}}`)
     const parts = fillSegments(segments, values).map(toPart)
     return parts.length === 0 ? null : applyColor(parts, options.color)
   }
@@ -240,6 +251,6 @@ export async function drawStatusline($: EngineInterface, e: RenderInput) {
   if (settings.surfaces[e.surface] !== true || rows === undefined) return null
   // filter 的閉包：輸入 [key, 值]；回傳值是不是字串（不是字串的顏色當成沒寫）。
   const colors = Object.fromEntries(Object.entries(settings.colors).filter(([, color]) => typeof color === 'string'))
-  const config = { surface: e.surface, rows, formats: settings.formats, elements: settings.elements }
+  const config = { surface: e.surface, rows, elements: settings.elements }
   return drawRows($, e, config, await loadElements($), colors as Colors)
 }
