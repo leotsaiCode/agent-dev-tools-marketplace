@@ -1,0 +1,12 @@
+{
+  "ok":        "#93AD7E",
+  "warn":      "#de8536",
+  "crit":      "#d23a3a",
+  "label":     "#8c9099",
+  "model":     "#D97857",
+  "staged":    "#00a000",
+  "modified":  "#c4a000",
+  "untracked": "#5fe611",
+  "branch":    "#00bcd4",
+  "cost":      "#af5fff"
+}

@@ -12,6 +12,12 @@
       "source": "./claude/blast-radius-whitelist-mod",
       "version": "0.3.0",
       "description": "Blast Radius fork: holds risky shell commands, but skips rm commands whose every target an rm rule in ~/.claude/settings.json allows (blastRadiusAllow when set, else permissions.allow)."
+    },
+    {
+      "name": "statusline-mod",
+      "source": "./claude/statusline-mod",
+      "version": "0.1.0",
+      "description": "Mod statusline: rows of elements (model, effort, git, usage, cache countdown) above the prompt on desktop and terminal, and in a Pane on VS Code."
     }
   ]
 }
