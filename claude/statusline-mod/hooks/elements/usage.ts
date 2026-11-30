@@ -48,7 +48,7 @@ function rateLimitValues(limit: SessionRateLimit | undefined, now: number): Valu
 
 // 百分比的佔位值（不含 `%`，`%` 寫在模板裡）並依門檻挑色，規則同經典狀態列的 usage_color：
 // < 60 ok、60–80 warn、>= 80 crit。
-// 輸入：0–100 的百分比；回傳：值（例如 `42`），color 是 ok/warn/crit，color 物件用同名 key 覆寫。
+// 輸入：0–100 的百分比；回傳：值（例如 `42`），color 是 ok/warn/crit。
 function thresholdValue(percent: number): Value {
   const text = percent.toFixed(0)
   if (percent >= 80) return { text, color: 'crit' }

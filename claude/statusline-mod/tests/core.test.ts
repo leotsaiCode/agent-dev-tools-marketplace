@@ -58,7 +58,7 @@ test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?
   }
 })
 
-test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、物件只改寫到的部位', async ($, on) => {
+test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、color 物件不生效', async ($, on) => {
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
@@ -77,7 +77,7 @@ test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元�
     expect(await textColors(ui)).toEqual([
       ['Opus 4.5', '#111111'],
       ['[', COLORS.label],
-      ['high', '#222222'],
+      ['high', COLORS.warn],
       [']', COLORS.label],
       ...['Opus 4.5', ' ', '[', 'high', ']'].map(text => [text, '#333333']),
     ])
@@ -145,14 +145,14 @@ test('給定只覆寫 rows.vscode，當各介面畫狀態列，則 vscode 整個
 })
 
 test('給定只覆寫一個顏色，當畫狀態列，則只有那個顏色改變、其他顏色保留預設', async ($, on) => {
-  fakeEngine(on, { config: { rows: { desktop: [['model', 'effort']] }, colors: { model: '#123456' } } })
+  fakeEngine(on, { config: { rows: { desktop: [['model', 'effort']] }, colors: { warn: '#123456' } } })
   await sendEffort($, 'high')
 
   const ui = await mountBand($, 'desktop')
   expect(await textColors(ui)).toEqual([
-    ['Opus 4.5', '#123456'],
+    ['Opus 4.5', COLORS.model],
     ['[', COLORS.label],
-    ['high', COLORS.warn],
+    ['high', '#123456'],
     [']', COLORS.label],
   ])
   await ui.unmount()

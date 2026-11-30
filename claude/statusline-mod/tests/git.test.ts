@@ -58,12 +58,12 @@ test('給定在 repo 裡，當畫五個 git 元素，則以經典狀態列的格
   }
 })
 
-test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數量為 0 的部分、color 物件可分別覆寫', async ($, on) => {
+test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數量為 0 的部分、statusColors 可分別覆寫', async ($, on) => {
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
       ...everySurface([['branch', '|', 'file_changes']]),
-      elements: { file_changes: { color: { staged: '#111111', untracked: '#333333' } } },
+      elements: { file_changes: { statusColors: { staged: '#111111', untracked: '#333333' } } },
     },
     repo: {
       root: '/work/app',
@@ -225,12 +225,12 @@ test('給定不在 repo，當畫狀態列，則 git 元素隱藏、分隔符號�
   }
 })
 
-test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，則另外計數，color 物件可用 added／deleted 覆寫', async ($, on) => {
+test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，則另外計數，statusColors 可用 added／deleted 覆寫', async ($, on) => {
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
       ...everySurface([['file_changes']]),
-      elements: { file_changes: { color: { deleted: '#222222' } } },
+      elements: { file_changes: { statusColors: { deleted: '#222222' } } },
     },
     repo: {
       root: '/work/app',
@@ -259,6 +259,38 @@ test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，�
     ])
     await ui.unmount()
   }
+})
+
+test('給定改了 staged、crit 與 file_changes 的 color，當畫 file_changes，則 added／deleted 不跟著變、計數不吃元素 color、只有標籤換色', async ($, on) => {
+  fakeEngine(on, {
+    config: {
+      surfaces: ALL_ON,
+      ...everySurface([['file_changes']]),
+      colors: { crit: '#222222' },
+      elements: { file_changes: { color: '#0000ff', statusColors: { staged: '#111111' } } },
+    },
+    repo: {
+      root: '/work/app',
+      status: ['# branch.head dev', '1 A. N... 000000 100644 100644 000 aaa a.txt', '1 .D N... 100644 100644 000000 ccc ccc c.txt', ''].join('\n'),
+    },
+  })
+
+  const ui = await mountStatusline($, 'desktop')
+  expect(await rowTexts(ui)).toEqual(['●1 ~1 +1 -1'])
+  expect(await textColors(ui)).toEqual([
+    ['●', '#0000ff'],
+    ['1', '#111111'],
+    [' ', '#0000ff'],
+    ['~', '#0000ff'],
+    ['1', COLORS.modified],
+    [' ', '#0000ff'],
+    ['+', '#0000ff'],
+    ['1', COLORS.staged],
+    [' ', '#0000ff'],
+    ['-', '#0000ff'],
+    ['1', COLORS.crit],
+  ])
+  await ui.unmount()
 })
 
 test('給定不在 repo，當畫 no_git，則顯示經典狀態列的 (no git)', async ($, on) => {

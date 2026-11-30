@@ -47,15 +47,14 @@ export const DEFAULTS = {
     warn: '#de8536',
     crit: '#d23a3a',
     label: '#8c9099',
-    model: '#D97857',
-    staged: '#00a000',
-    modified: '#c4a000',
-    untracked: '#5fe611',
-    branch: '#00bcd4',
-    cost: '#af5fff',
   },
   elements: {
+    model: { color: '#D97857' },
+    branch: { color: '#00bcd4' },
     cost: { color: '#af5fff', action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
+    file_changes: {
+      statusColors: { staged: '#00a000', modified: '#c4a000', untracked: '#5fe611', added: '#00a000', deleted: '#d23a3a' },
+    },
   },
   cache_ttl_minutes: { subscription: 60, api_key: 5 },
   cache_warn_minutes: 5,
@@ -82,11 +81,22 @@ export const DEFAULTS = {
   },
 }
 
-// 預設顏色（DEFAULTS.colors），斷言顏色時用。
-export const COLORS = DEFAULTS.colors
+// 搬遷前畫面上的預設顏色（等級色、label、各元素色、git 狀態色），斷言顏色時用；刻意不從 DEFAULTS 推，才驗得出畫面沒變。
+export const COLORS = {
+  ok: '#93AD7E',
+  warn: '#de8536',
+  crit: '#d23a3a',
+  label: '#8c9099',
+  model: '#D97857',
+  staged: '#00a000',
+  modified: '#c4a000',
+  untracked: '#5fe611',
+  branch: '#00bcd4',
+  cost: '#af5fff',
+}
 
-// 拿掉預設設定給 cost 的單一顏色與按鈕的 elements 片段（color 物件不寫任何部位 = 不覆寫），測 cost 本身的格式與顏色時用。
-export const PLAIN_COST = { cost: { color: {}, action_type: 0 } }
+// 拿掉預設設定給 cost 的按鈕的 elements 片段，測 cost 本身的格式與顏色時用。
+export const PLAIN_COST = { cost: { action_type: 0 } }
 
 // 假 engine 的選項。
 // config：共用設定檔裡 `statusline-mod` 那一段；給了就寫成 { "statusline-mod": config } 的共用設定檔。

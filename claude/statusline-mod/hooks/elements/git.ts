@@ -115,9 +115,9 @@ export function baseName(path: string) {
 }
 
 // 檔案數量的佔位值：0 時是 null（模板裡那一段不畫）。
-// 輸入：數量、設定 colors 的 key、color 物件的覆寫 key（不給時同 設定 colors 的 key）；回傳：值或 null。
-function countValue(count: number, color: string, key?: string): Value | null {
-  return count > 0 ? { text: String(count), color, key } : null
+// 輸入：數量、git 狀態色的 key（staged／modified／untracked／added／deleted）；回傳：值或 null。
+function countValue(count: number, color: string): Value | null {
+  return count > 0 ? { text: String(count), color } : null
 }
 
 // 名稱類佔位值：目錄與 repo 名稱在經典版是 DIM，這裡用 colors 的 label 色代替。
@@ -156,8 +156,8 @@ export async function loadGitElements($: EngineInterface): Promise<ElementTable>
     branch: () => (git === null ? null : { branch: { text: git.branch, color: 'branch' } }),
     // 不在 repo 的提示（經典狀態列的 `(no git)`）。輸入：無；回傳：沒有佔位的空值表（模板只有字面文字），在 repo 裡時 null（隱藏）。
     no_git: () => (git === null ? {} : null),
-    // 檔案數量。輸入：無；回傳：{staged}、{modified}、{untracked}、{added}（新增檔，staged 綠）、
-    // {deleted}（刪除檔，crit 紅）；color 物件用 staged／modified／untracked／added／deleted 覆寫。不在 repo 時 null（隱藏）。
+    // 檔案數量。輸入：無；回傳：{staged}、{modified}、{untracked}、{added}（新增檔）、
+    // {deleted}（刪除檔），各用 statusColors 的同名色。不在 repo 時 null（隱藏）。
     // 數量為 0 的佔位是 null，用到它的那一段不畫；三種都是 0 時所有段都不畫，元素就隱藏。
     file_changes: () =>
       git === null
@@ -166,8 +166,8 @@ export async function loadGitElements($: EngineInterface): Promise<ElementTable>
             staged: countValue(git.staged, 'staged'),
             modified: countValue(git.modified, 'modified'),
             untracked: countValue(git.untracked, 'untracked'),
-            added: countValue(git.added, 'staged', 'added'),
-            deleted: countValue(git.deleted, 'crit', 'deleted'),
+            added: countValue(git.added, 'added'),
+            deleted: countValue(git.deleted, 'deleted'),
           },
   }
 }
