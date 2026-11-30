@@ -1,28 +1,37 @@
-// 測試共用輔助：假的 engine 與「把 Mod 狀態列掛起來」。
-// 每組元素的測試檔都 import 這裡，新增一組元素時直接重用，不必重抄。
+// Shared test helpers: a fake engine and "mount the Mod statusline".
+// Every element group's test file imports this; reuse it when adding a new group instead of copying.
 import type { On, SessionUsage } from 'claude-code'
 import { mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-// 三種要驗證的介面；同一份測試在每一種上各跑一次。
+// The three surfaces to verify; the same test runs once on each.
 export const SURFACES = ['terminal', 'desktop', 'vscode'] as const
 export type Surface = (typeof SURFACES)[number]
 
-// 四個介面開關全開的 userConfig，給 test(name, { options: ALL_ON }, body) 用；不給 options 時用 manifest 的預設值。
-export const ALL_ON = { show_on_desktop: true, show_on_vscode: true, show_on_terminal: true, show_on_mobile: true }
+// All four surfaces on; ordinary content tests explicitly use the setup above (VS Code uses the pane), unaffected by changes to position defaults.
+// Tests that pass no options still use the manifest defaults.
+export const ALL_ON = {
+  show_on_desktop: true,
+  show_on_vscode: true,
+  show_on_terminal: true,
+  show_on_mobile: true,
+  position_on_terminal: 'above_prompt',
+  position_on_desktop: 'above_prompt',
+  position_on_vscode: 'pane',
+}
 
-// 假的家目錄；共用設定檔在 `${HOME}/.claude/agent-dev-tools.json`。
+// Fake home directory; the shared config file is at `${HOME}/.claude/agent-dev-tools.json`.
 export const HOME = '/home/me'
 export const SHARED_CONFIG_PATH = `${HOME}/.claude/agent-dev-tools.json`
 
-// 三種介面都用同一組排的設定片段（`rows` 以介面為鍵），展開進設定物件，讓同一份測試在每種介面上畫出一樣的排。
-// 輸入：排；回傳：{ rows: { terminal, desktop, vscode } }。
+// A config fragment that gives all three surfaces the same rows (`rows` is keyed by surface), spread into the config object so one test draws identical rows on every surface.
+// Input: rows; returns: { rows: { terminal, desktop, vscode } }.
 export function everySurface(rows: unknown) {
   return { rows: { terminal: rows, desktop: rows, vscode: rows } }
 }
 
-// 搬遷前畫面上的預設顏色（等級色、label、各元素色、git 狀態色），斷言顏色時用；
-// 刻意手寫、不從 hooks/defaults.ts 推，才驗得出畫面沒變。預設設定本身只有 hooks/defaults.ts 一份，mod 直接 import，測試不必回應讀檔。
+// Default colors on screen before the migration (level colors, label, per-element colors, git status colors), used when asserting colors;
+// deliberately hand-written rather than derived from hooks/defaults.ts, so a screen change would be caught. The default config lives only in hooks/defaults.ts; the mod imports it directly, so tests need not answer a file read.
 export const COLORS = {
   ok: '#93AD7E',
   warn: '#de8536',
@@ -36,16 +45,16 @@ export const COLORS = {
   cost: '#af5fff',
 }
 
-// 假 engine 的選項。
-// config：共用設定檔裡 `statusline-mod` 那一段；給了就寫成 { "statusline-mod": config } 的共用設定檔。
-// sharedFile：整份共用設定檔的內容（優先於 config）；字串原樣回傳（用來測壞掉的 JSON），其他轉成 JSON。
-//             config 與 sharedFile 都沒給時，共用設定檔不存在。
-// model：$.session.model() 回傳的模型名稱。
-// usage：$.session.usage() 回傳的用量；不給時是「剛開始、什麼都還沒有」的用量。
-// now：$.clock.now() 回傳的時間（毫秒）；不給時是 0。
-// ownsClock：測試自己用 mock.clock(on) 管時間時設 true，這裡就不回應 clock.now（同一個事件不能註冊兩次）。
-// cwd：$.session.cwd() 回傳的目前目錄（預設 /work/project）。
-// repo：假 git repo 的內容，不給代表不在 repo 裡；每次執行 git 時才讀，測試中途改它就等於改了 repo。
+// Options for the fake engine.
+// config: the `statusline-mod` section of the shared config file; if given, written as a shared config file of { "statusline-mod": config }.
+// sharedFile: the whole shared config file's content (takes precedence over config); a string is returned as is (to test broken JSON), anything else is converted to JSON.
+//             When neither config nor sharedFile is given, the shared config file does not exist.
+// model: the model name returned by $.session.model().
+// usage: the usage returned by $.session.usage(); when omitted, it is the "just started, nothing yet" usage.
+// now: the time (ms) returned by $.clock.now(); 0 when omitted.
+// ownsClock: set true when the test manages time itself with mock.clock(on); then clock.now is not answered here (one event cannot be registered twice).
+// cwd: the current directory returned by $.session.cwd() (default /work/project).
+// repo: the fake git repo's content; omitted means not in a repo; read each time git runs, so changing it mid-test changes the repo.
 export type FakeEngineOptions = {
   config?: unknown
   sharedFile?: unknown
@@ -56,60 +65,60 @@ export type FakeEngineOptions = {
   cwd?: string
   repo?: FakeRepo
 }
-// 沒給 usage 時用的預設用量：session 在時間 0 開始，context 還沒有讀數、沒有 rate limit 與花費。
+// Default usage when none is given: the session starts at time 0, context has no reading yet, no rate limits or cost.
 const EMPTY_USAGE: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rateLimits: [] }
 
-// 假 git repo 的內容。
-// root：toplevel 路徑；remote：origin 網址（不給代表沒有 origin）；
-// status：`git status --porcelain=v2 --branch -uall` 的輸出。
+// Content of the fake git repo.
+// root: toplevel path; remote: origin URL (omitted means no origin);
+// status: output of `git status --porcelain=v2 --branch -uall`.
 export type FakeRepo = { root: string; remote?: string; status: string }
 
-// 把共用設定檔的內容轉成檔案文字：字串原樣，其他轉成 JSON。
-// 輸入：內容；回傳：文字。
+// Turn the shared config file's content into file text: a string as is, anything else as JSON.
+// Input: content; returns: text.
 function fileText(content: unknown) {
   return typeof content === 'string' ? content : JSON.stringify(content)
 }
 
-// 註冊假的 engine：回應讀共用設定檔、讀模型、讀用量、讀時間、讀目前目錄、執行 git 與 open，並收集 $.ui.log 的每一行。
-// 輸入：測試的 on 與選項；回傳：{ logs, opened, reads }，logs 是 mod 寫出的 log 文字陣列，
-// opened 是每次執行 `open` 時收到的完整 argv（例如 [['open', '/work/app']]），按下動作按鈕後用它斷言目標。
-// reads 是 mod 每次 $.fs.read 的路徑。
-// 必須在測試第一次呼叫 $ 之前呼叫。
+// Register the fake engine: answers shared config reads, model reads, usage reads, time reads, current directory reads, running git and open, and collects every $.ui.log line.
+// Input: the test's on and options; returns: { logs, opened, reads }; logs is the array of log text the mod wrote,
+// opened is the full argv received on each `open` run (e.g. [['open', '/work/app']]), used to assert the target after pressing an action button.
+// reads is the path of each $.fs.read the mod made.
+// Must be called before the test's first call to $.
 export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
   const logs: string[] = []
   const opened: string[][] = []
   const reads: string[] = []
-  // 共用設定檔目前的內容；每次讀檔時才算，測試中途改 options 就等於改了檔案。
-  // 輸入：無；回傳：檔案文字，檔案不存在時 undefined。
+  // Current content of the shared config file; computed on each read, so changing options mid-test changes the file.
+  // Input: none; returns: file text, or undefined when the file does not exist.
   const sharedText = () => {
     if (options.sharedFile !== undefined) return fileText(options.sharedFile)
     if (options.config !== undefined) return fileText({ 'statusline-mod': options.config })
     return undefined
   }
-  // 家目錄（共用設定檔在它底下）。
+  // Home directory (the shared config file lives under it).
   mock.env(on, { HOME })
-  // 檔案是否存在：共用設定檔依 options，其他一律不存在。
-  // 輸入：$（不用）、e（路徑）；回傳：{ value: 是否存在 }。
+  // Whether a file exists: the shared config file follows options, everything else never exists.
+  // Input: $ (unused), e (path); returns: { value: whether it exists }.
   on('fs.exists', (_, e) => ({ value: e.path === SHARED_CONFIG_PATH && sharedText() !== undefined }))
-  // 讀檔：共用設定檔回應 options，其他一律不存在。
-  // 輸入：$（不用）、e（要讀的路徑）；回傳：{ value: 檔案文字 }，檔案不存在時丟錯。
+  // Read a file: the shared config file answers from options, everything else does not exist.
+  // Input: $ (unused), e (path to read); returns: { value: file text }, throws when the file does not exist.
   on('fs.read', (_, e) => {
     reads.push(e.path)
     const shared = e.path === SHARED_CONFIG_PATH ? sharedText() : undefined
     if (shared !== undefined) return { value: shared }
     throw new Error(`ENOENT: ${e.path}`)
   })
-  // 讀模型。輸入：無；回傳：{ value: options.model }，沒給時 'Opus 4.5'。
+  // Read the model. Input: none; returns: { value: options.model }, 'Opus 4.5' when omitted.
   on('session.model', () => ({ value: options.model ?? 'Opus 4.5' }))
-  // 讀用量。每次都讀 options 當下的值，測試改掉 options.usage 後再重繪就會看到新資料。
-  // 輸入：無；回傳：{ value: options.usage }，沒給時 EMPTY_USAGE。
+  // Read usage. Reads options' current value every time, so after a test changes options.usage a redraw sees the new data.
+  // Input: none; returns: { value: options.usage }, EMPTY_USAGE when omitted.
   on('session.usage', () => ({ value: options.usage ?? EMPTY_USAGE }))
-  // 時間：停在 options.now（沒給時 0）的 mock.clock；也回應 git 輪詢與快取倒數的 $.clock.every（測試不推進就不觸發）。
+  // Time: a mock.clock frozen at options.now (0 when omitted); also answers $.clock.every for git polling and cache countdown (never fires unless the test advances time).
   if (!options.ownsClock) mock.clock(on, { now: options.now ?? 0 })
-  // 讀目前目錄。輸入：無；回傳：{ value: options.cwd }，沒給時 /work/project。
+  // Read the current directory. Input: none; returns: { value: options.cwd }, /work/project when omitted.
   on('session.cwd', () => ({ value: options.cwd ?? '/work/project' }))
-  // 執行指令：`open`（動作按鈕）只記下 argv 並回報成功；其他指令交給假的 git。
-  // 輸入：$（不用）、e（argv）；回傳：{ value: 執行結果 }。
+  // Run a command: `open` (action button) only records argv and reports success; any other command goes to the fake git.
+  // Input: $ (unused), e (argv); returns: { value: run result }.
   on('process.run', (_, e) => {
     if (e.argv[0] !== 'open') return { value: fakeGit(options.repo, e.argv) }
     opened.push([...e.argv])
@@ -117,19 +126,19 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
       value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
     }
   })
-  // 寫 log：記進 logs。輸入：$（不用）、e（log 文字）；回傳：{ value: undefined }。
+  // Write a log: record it in logs. Input: $ (unused), e (log text); returns: { value: undefined }.
   on('ui.log', (_, e) => {
     logs.push(e.text)
     return { value: undefined }
   })
-  // turn.step 的底層代表 engine：不真的送請求，直接回一個空的回應。
-  // 輸入：$（不用）、e（這次請求）；回傳：同一個 turnId、index 的空回應。
+  // The underlying turn.step stand-in for the engine: sends no real request, just returns an empty response.
+  // Input: $ (unused), e (this request); returns: an empty response with the same turnId and index.
   on('turn.step', async function* (_, e) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
   })
-  // 由這裡代表 engine 自己的畫面（測試本身也是一個 plugin，這一列與 mod 那一列並排出現）。
-  // textColors 用 isEngineText 略過它，只讀 mod 畫的段落。
-  // 輸入：$、e（這次 ui.render）；回傳：文字為 engine 的 Text。
+  // This stands in for the engine's own screen (the test is itself a plugin, so this row appears beside the mod's row).
+  // textColors skips it with isEngineText and reads only the segments the mod drew.
+  // Input: $, e (this ui.render); returns: an engine Text containing the text.
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
@@ -137,11 +146,11 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
   return { logs, opened, reads }
 }
 
-// 假的 git：依 argv 回傳假 repo 的資料，不在 repo 裡（或沒有 origin）時以 exit code 128 失敗。
-// 輸入：假 repo（undefined 代表不在 repo 裡）與 argv；回傳：$.process.run 的結果。
+// Fake git: returns the fake repo's data by argv, failing with exit code 128 when not in a repo (or there is no origin).
+// Input: the fake repo (undefined means not in a repo) and argv; returns: the $.process.run result.
 function fakeGit(repo: FakeRepo | undefined, argv: readonly string[]) {
   const base = { isStdoutTruncated: false, isStderrTruncated: false }
-  // 成功的結果。輸入：stdout；回傳：exit code 0 的 $.process.run 結果。
+  // A successful result. Input: stdout; returns: an exit code 0 $.process.run result.
   const ok = (stdout: string) => ({ ...base, exitCode: 0, stdout, stderr: '' })
   const fail = { ...base, exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' }
   const args = argv.join(' ')
@@ -152,17 +161,24 @@ function fakeGit(repo: FakeRepo | undefined, argv: readonly string[]) {
   throw new Error(`fakeGit: 沒有假資料的指令 ${args}`)
 }
 
-// 送一次主對話的模型請求（turn.step）並讀完串流，讓 mod 記下 effort 等級。
-// 輸入：測試的 $、等級字串與（子 agent 才有的）agentId；回傳：無（等串流跑完）。
+// Send one main-conversation model request (turn.step) and drain the stream, so the mod records the effort level.
+// Input: the test's $, the level string, and agentId (only sub-agents have one); returns: nothing (waits for the stream to finish).
 export async function sendEffort($: Engine, level: string, agentId?: string) {
   const effort = level as 'low'
-  for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort, messageCount: 1, agentId })) {
-    // 只需要讓串流跑完。
+  for await (const _ of $.turn.step({
+    turnId: 't1',
+    index: 0,
+    model: 'claude-opus-5-5',
+    effort,
+    messageCount: 1,
+    agentId,
+  })) {
+    // We only need to let the stream run to completion.
   }
 }
 
-// 在指定介面把提示框上方的狀態列（AbovePrompt）畫出來。
-// 輸入：測試的 $ 與介面；回傳：掛好的畫面，可用 find / findAll 讀內容。
+// Draw the band above the prompt (AbovePrompt) on the given surface.
+// Input: the test's $ and the surface; returns: the mounted screen, readable with find / findAll.
 export function mountBand($: Engine, surface: Surface | 'mobile') {
   return $.ui.mount({
     plugin: 'statusline-mod',
@@ -180,28 +196,38 @@ export function mountBand($: Engine, surface: Surface | 'mobile') {
   })
 }
 
-// 註冊 Pane 相關的假 engine：回應 $.session.surfaces()、session.start、session.attach、
-// ui.open、ui.close，並記下 mod 每次呼叫 $.ui.open 的參數。要和 fakeEngine（讀設定檔）一起用。
-// 輸入：測試的 on 與目前接上的介面清單；回傳：{ opened }，每次 $.ui.open 收到的 id 與 title。
+// The statusline below the terminal input box; maxRows is decided by the engine, and the plugin does not trim the user's rows.
+export function mountBelow($: Engine, maxRows = 5) {
+  return $.ui.mount({
+    plugin: 'statusline-mod',
+    surface: 'terminal',
+    component: 'StatusLine',
+    props: { text: null, isManaged: false, isWorking: false, maxRows, columns: 120 },
+  })
+}
+
+// Register the Pane-related fake engine: answers $.session.surfaces(), session.start, session.attach,
+// ui.open, ui.close, and records the arguments of each $.ui.open call the mod makes. Use it together with fakeEngine (which reads the config file).
+// Input: the test's on and the list of currently attached surfaces; returns: { opened }, the id and title received by each $.ui.open.
 export function fakePaneEngine(on: On, surfaces: Surface[]) {
   const opened: { id: string; title?: string }[] = []
-  // 讀接上的介面。輸入：無；回傳：{ value: surfaces }。
+  // Read the attached surfaces. Input: none; returns: { value: surfaces }.
   on('session.surfaces', () => ({ value: surfaces }))
-  // session 開始、介面接上的底層：照收到的資料回應。輸入：$（不用）、e；回傳：engine 要的結果欄位。
+  // Underlying session start and surface attach: respond with the data received. Input: $ (unused), e; returns: the result fields the engine needs.
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
-  // 打開 Pane：記下 id 與 title。輸入：$（不用）、e；回傳：{ value: { isPlaced: true } }。
+  // Open a Pane: record the id and title. Input: $ (unused), e; returns: { value: { isPlaced: true } }.
   on('ui.open', (_, e) => {
     opened.push({ id: e.id, title: e.title })
     return { value: { isPlaced: true } }
   })
-  // 關掉 Pane 的底層：直接完成。輸入：無；回傳：{ value: undefined }。
+  // Underlying Pane close: just complete. Input: none; returns: { value: undefined }.
   on('ui.close', () => ({ value: undefined }))
   return { opened }
 }
 
-// 在指定介面把 Mod 狀態列的 Pane（id 為 statusline）畫出來。
-// 輸入：測試的 $ 與介面；回傳：掛好的畫面，可用 find / findAll / rowTexts 讀內容。
+// Draw the Mod statusline's Pane (id statusline) on the given surface.
+// Input: the test's $ and the surface; returns: the mounted screen, readable with find / findAll / rowTexts.
 export function mountPane($: Engine, surface: Surface) {
   return $.ui.mount({
     plugin: 'statusline-mod',
@@ -219,26 +245,24 @@ export function mountPane($: Engine, surface: Surface) {
   })
 }
 
-// 在指定介面把 Mod 狀態列畫出來：vscode 畫在 Pane，terminal 與 desktop 畫在提示框上方。
-// 讓同一份測試能在三種介面上各跑一次。
-// 輸入：測試的 $ 與介面；回傳：掛好的畫面。
+// Draw the Mod statusline on the given surface: vscode draws in the Pane, terminal and desktop draw above the prompt.
+// Lets one test run once on each of the three surfaces.
+// Input: the test's $ and the surface; returns: the mounted screen.
 export function mountStatusline($: Engine, surface: Surface) {
   return surface === 'vscode' ? mountPane($, surface) : mountBand($, surface)
 }
 
-// 讀出畫面上每個 row 的文字（每個 row 是一個 key 為 row-N 的 Box）。
-// row 裡的各元素之間由 Box 的 gap 留一格空白（畫面才有，文字裡沒有），這裡補上空白方便比對。
-// 輸入：掛好的畫面（提示框上方的狀態列或 Pane 皆可）；回傳：每個 row 文字的陣列，例如 ['Opus 4.5 [high] | ?foo']。
+// Read the text of each row on screen (each row is a Box whose key is row-N).
+// The Box's gap leaves a blank between elements in a row (on screen only, not in the text); a space is added here to ease comparison.
+// Input: the mounted screen (band above the prompt or Pane both work); returns: an array of each row's text, e.g. ['Opus 4.5 [high] | ?foo'].
 export async function rowTexts(ui: Pick<Awaited<ReturnType<typeof mountBand>>, 'findAll'>) {
   const boxes = await ui.findAll({ type: 'Box' })
-  // filter 的閉包：輸入一個 Box；回傳它是不是 row。map 的閉包：輸入一個 row 的 Box；回傳各子節點文字以空白串起。
-  return boxes
-    .filter(box => box.key?.startsWith('row-'))
-    .map(box => box.children.map(textOf).join(' '))
+  // Filter closure: input a Box; returns whether it is a row. Map closure: input a row's Box; returns its children's text joined by spaces.
+  return boxes.filter(box => box.key?.startsWith('row-')).map(box => box.children.map(textOf).join(' '))
 }
 
-// 取出 find 回傳的一個子節點（字串或元素描述）裡顯示的文字。
-// 輸入：子節點；回傳：文字（Button 回傳它的 label）。
+// Extract the displayed text from one child node returned by find (a string or an element description).
+// Input: a child node; returns: text (a Button returns its label).
 function textOf(node: unknown): string {
   if (typeof node === 'string') return node
   const element = node as { props?: { label?: unknown }; children?: unknown[] }
@@ -246,19 +270,19 @@ function textOf(node: unknown): string {
   return label + (element.children ?? []).map(textOf).join('')
 }
 
-// 是不是 fakeEngine 代表 engine 畫的那段（沒上色的 engine 文字；mod 不會畫出這段）。
-// 輸入：find 回傳的一個 Text；回傳：是否為 engine 那段。
+// Whether this is the segment drawn by the fakeEngine standing in for the engine (uncolored engine text; the mod never draws it).
+// Input: one Text returned by find; returns: whether it is the engine's segment.
 function isEngineText(text: { text: string; props: { color?: unknown } }) {
   return text.text === 'engine' && text.props.color === undefined
 }
 
-// 讀出畫面上每一小段文字與它的顏色：每個元素是一個 Text，裡面每段（字面文字、佔位）各是一個帶顏色的 Text，
-// 這裡只取沒有再包 Text 的那一層（分隔符號 `|` 也算一段）。
-// 輸入：掛好的畫面；回傳：[文字, 顏色] 的陣列，例如 [['Ctx ', '#8c9099'], ['42', '#93AD7E'], ['%', '#8c9099']]。
+// Read each small piece of text on screen with its color: each element is a Text, and each segment inside (literal text, placeholder) is a colored Text,
+// and only the layer with no further Text inside is taken (the separator `|` counts as a segment too).
+// Input: the mounted screen; returns: an array of [text, color], e.g. [['Ctx ', '#8c9099'], ['42', '#93AD7E'], ['%', '#8c9099']].
 export async function textColors(ui: Pick<Awaited<ReturnType<typeof mountBand>>, 'findAll'>) {
   const texts = await ui.findAll({ type: 'Text' })
-  // filter 的閉包：輸入一個 Text；回傳它是否只含字串（最內層）且不是 fakeEngine 代表 engine 的那段。
-  // map 的閉包：輸入一個 Text；回傳 [文字, 顏色]。
+  // Filter closure: input a Text; returns whether it contains only strings (innermost) and is not the segment standing in for the engine.
+  // Map closure: input a Text; returns [text, color].
   return texts
     .filter(text => !isEngineText(text) && text.children.every(child => typeof child === 'string'))
     .map(text => [text.text, text.props.color])

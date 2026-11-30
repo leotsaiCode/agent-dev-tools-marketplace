@@ -1,16 +1,16 @@
-// git 這組元素：current_dir、repo_name、remote_repo_name、branch、no_git、file_changes。
-// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs），不用 Nerd Font 圖示。
-// git 資訊用 $.process.run 取得並快取在模組變數裡，每 5 秒與每一輪對話結束時重新取一次，有變動才重繪。
+// The git element group: current_dir, repo_name, remote_repo_name, branch, no_git, file_changes.
+// Text templates are fixed in TEMPLATES in core.tsx, colors come from the configured colors, and the rules follow the classic statusline (claude/statusline/src/statusline.rs), without Nerd Font icons.
+// Git info is fetched with $.process.run and cached in a module variable, refetched every 5 seconds and at the end of every conversation turn, and redrawn only when it changes.
 import type { EngineInterface } from 'claude-code'
 
 import { type ElementTable, labelValue, type Value } from '../core'
 
-// 一份 git 資訊；不在 repo 裡時以 null 表示。動作按鈕（#30）的變數也從這裡取：
+// One snapshot of git info; null when not inside a repo. The action buttons' (#30) variables also come from here:
 // repoRoot → {repo_root}、remoteUrl → {remote_url}、branch → {branch}
-// （{current_dir} 不是 git 資訊，用 $.session.cwd() 取）。
-// repoRoot：toplevel 路徑；remoteUrl：origin 網址（SSH 已轉 HTTPS，沒有 origin 時是空字串）；
-// branch：目前分支（detached 時是 HEAD）；staged/modified/untracked：三種檔案數量；
-// added/deleted：新增（狀態碼 A）與刪除（狀態碼 D）的檔案數，staged 或工作目錄任一邊是 A／D 就算一個。
+// ({current_dir} is not git info; it is fetched with $.session.cwd().)
+// repoRoot: the toplevel path; remoteUrl: the origin URL (SSH converted to HTTPS, empty string when there is no origin);
+// branch: the current branch (HEAD when detached); staged/modified/untracked: the three file counts;
+// added/deleted: the number of added (status code A) and deleted (status code D) files; a file counts once if either the staged or the working directory side is A / D.
 export type GitInfo = {
   repoRoot: string
   remoteUrl: string
@@ -22,16 +22,16 @@ export type GitInfo = {
   deleted: number
 }
 
-// 多久重新取一次 git 資訊（毫秒），同經典狀態列的快取時間。
+// How often to refetch git info (milliseconds); same as the classic statusline's cache time.
 const REFRESH_MS = 5000
 
-// 快取：還沒取過是 undefined；取過但不在 repo 裡是 null。
+// Cache: undefined if never fetched; null if fetched but not inside a repo.
 let cached: GitInfo | null | undefined
-// 5 秒輪詢是否已啟動（見 startGitPolling）。
+// Whether the 5-second polling has started (see startGitPolling).
 let isPolling = false
 
-// 執行一個 git 指令（在 session 的目前目錄）。
-// 輸入：$ 與 git 之後的參數；回傳：成功時去掉頭尾空白的 stdout，失敗或 git 跑不起來時 null。
+// Run one git command (in the session's current directory).
+// Input: $ and the arguments after git; returns: the stdout with leading and trailing whitespace trimmed on success, or null on failure or if git cannot run.
 async function runGit($: EngineInterface, args: string[]): Promise<string | null> {
   try {
     const result = await $.process.run(['git', ...args])
@@ -41,22 +41,31 @@ async function runGit($: EngineInterface, args: string[]): Promise<string | null
   }
 }
 
-// SSH 格式的 remote 轉成 HTTPS 網址，規則同經典狀態列的 ssh_to_https：
-// `git@host:owner/repo.git` → `https://host/owner/repo`；其他格式只去掉結尾的 `.git`。
-// 輸入：remote 網址；回傳：轉換後的網址。
+// Convert an SSH-format remote to an HTTPS URL, same rules as the classic statusline's ssh_to_https:
+// `git@host:owner/repo.git` → `https://host/owner/repo`; other formats only have the trailing `.git` removed.
+// Input: remote URL; returns: the converted URL.
 function sshToHttps(url: string) {
   return url.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '')
 }
 
-// 從 git 取一份新的 git 資訊（三個指令：toplevel、status、origin）。
-// 輸入：$；回傳：GitInfo，不在 repo 裡時 null。
+// Fetch a fresh snapshot of git info from git (three commands: toplevel, status, origin).
+// Input: $; returns: GitInfo, or null when not inside a repo.
 async function fetchGitInfo($: EngineInterface): Promise<GitInfo | null> {
   const repoRoot = await runGit($, ['rev-parse', '--show-toplevel'])
   if (repoRoot === null) return null
-  // porcelain v2：`# branch.head 名稱`、`1 XY ...`／`2 XY ...` 是變更（X 是 staged、Y 是 modified）、
-  // `u ...` 是衝突、`? 路徑` 是 untracked（-uall 讓 untracked 目錄裡的每個檔案各算一個，同經典版的 ls-files）。
+  // porcelain v2: `# branch.head name`; `1 XY ...` / `2 XY ...` are changes (X is staged, Y is modified);
+  // `u ...` is a conflict, `? path` is untracked (-uall counts every file inside an untracked directory separately, same as the classic version's ls-files).
   const status = (await runGit($, ['status', '--porcelain=v2', '--branch', '-uall'])) ?? ''
-  const info: GitInfo = { repoRoot, remoteUrl: '', branch: 'HEAD', staged: 0, modified: 0, untracked: 0, added: 0, deleted: 0 }
+  const info: GitInfo = {
+    repoRoot,
+    remoteUrl: '',
+    branch: 'HEAD',
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    added: 0,
+    deleted: 0,
+  }
   for (const line of status.split('\n')) {
     if (line.startsWith('# branch.head ') && line !== '# branch.head (detached)') {
       info.branch = line.slice('# branch.head '.length)
@@ -74,8 +83,8 @@ async function fetchGitInfo($: EngineInterface): Promise<GitInfo | null> {
   return info
 }
 
-// 重新取 git 資訊並更新快取。
-// 輸入：$；回傳：跟上一份比較是否有變動。
+// Refetch git info and update the cache.
+// Input: $; returns: whether it changed compared with the previous snapshot.
 async function refreshGitInfo($: EngineInterface): Promise<boolean> {
   const info = await fetchGitInfo($)
   const changed = JSON.stringify(info) !== JSON.stringify(cached)
@@ -83,67 +92,68 @@ async function refreshGitInfo($: EngineInterface): Promise<boolean> {
   return changed
 }
 
-// 取得目前的 git 資訊（給元素與 #30 的動作按鈕共用）：有快取就用快取，第一次才真的跑 git。
-// 輸入：$；回傳：GitInfo，不在 repo 裡時 null。
+// Get the current git info (shared by the elements and the #30 action buttons): use the cache if present, and only run git the first time.
+// Input: $; returns: GitInfo, or null when not inside a repo.
 export async function readGitInfo($: EngineInterface): Promise<GitInfo | null> {
   if (cached === undefined) await refreshGitInfo($)
   return cached ?? null
 }
 
-// 立即重新取 git 資訊，有變動就重繪狀態列。給 5 秒輪詢與 elements/index.ts 的 turn.complete hook
-// （使用者可能在一輪對話結束時切了分支）共用。
-// 輸入：$；回傳：無（等 git 跑完）。
+// Refetch git info immediately and redraw the statusline if it changed. Shared by the 5-second polling and the turn.complete hook in elements/index.ts
+// (the user may have switched branches when a turn ended).
+// Input: $; returns: nothing (waits for git to finish).
 export async function refreshGitAndRedraw($: EngineInterface) {
   if (await refreshGitInfo($)) $.ui.invalidate('ui.render')
 }
 
-// 開始每 5 秒呼叫 refreshGitAndRedraw，只啟動一次。
-// 由 elements/index.ts 的 startElements（session.start）呼叫，第一次重繪（loadGitElements）時也會呼叫，
-// 所以 mod 在 session 進行中才載入、沒跑到 session.start 時也會開始輪詢。
-// hot reload 時 engine 丟掉舊環境的計時器，模組變數 isPolling 也重新從 false 開始，下次呼叫就重新啟動。
-// 輸入：$；回傳：無。
+// Start calling refreshGitAndRedraw every 5 seconds, only once.
+// Called by startElements (session.start) in elements/index.ts, and also on the first redraw (loadGitElements),
+// so polling starts even if the mod is loaded mid-session and session.start never ran.
+// On hot reload the engine discards the old environment's timers and the module variable isPolling also starts again from false, so the next call starts it again.
+// Input: $; returns: nothing.
 export function startGitPolling($: EngineInterface) {
   if (isPolling) return
   isPolling = true
-  // 每 5 秒觸發一次。輸入：無；回傳：refreshGitAndRedraw 的 Promise。
+  // Fires every 5 seconds. Input: none; returns: the Promise from refreshGitAndRedraw.
   $.clock.every(REFRESH_MS, () => refreshGitAndRedraw($))
 }
 
-// 取路徑最後一段（目錄名稱）。輸入：路徑；回傳：名稱（根目錄 `/` 原樣回傳）。
+// Take the last path segment (the directory name). Input: path; returns: name (the root `/` is returned unchanged).
 export function baseName(path: string) {
   return path.replace(/\/+$/, '').split('/').pop() || path
 }
 
-// 檔案數量的佔位值：0 時是 null（模板裡那一段不畫）。
-// 輸入：數量、git 狀態色的 key（staged／modified／untracked／added／deleted）；回傳：值或 null。
+// Placeholder value for a file count: null when 0 (that segment of the template is not drawn).
+// Input: count, key of the git status color (staged / modified / untracked / added / deleted); returns: the value or null.
 function countValue(count: number, color: string): Value | null {
   return count > 0 ? { text: String(count), color } : null
 }
 
-// 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。
-// 輸入：$；回傳：current_dir（{dir}）、repo_name（{repo}）、remote_repo_name（{remote_repo}）、branch（{branch}）、
-// file_changes（{staged}、{modified}、{untracked}）五個元素。
-// 不在 repo 裡時，除了 current_dir 以外都隱藏。第一次呼叫時順便啟動 5 秒輪詢（見 startGitPolling）。
+// Get the data this element group needs and return a table of element name -> implementation (merged into the full table by elements/index.ts).
+// Input: $; returns: the five elements current_dir ({dir}), repo_name ({repo}), remote_repo_name ({remote_repo}), branch ({branch}),
+// file_changes ({staged}, {modified}, {untracked}).
+// Outside a repo, everything except current_dir is hidden. The first call also starts the 5-second polling (see startGitPolling).
 export async function loadGitElements($: EngineInterface): Promise<ElementTable> {
   startGitPolling($)
   const cwd = await $.session.cwd()
   const git = await readGitInfo($)
 
   return {
-    // session 目前目錄的名稱。輸入：無；回傳：{dir}（label 色），一律有值。
+    // Name of the session's current directory. Input: none; returns: {dir} (label color), always has a value.
     current_dir: () => ({ dir: labelValue(baseName(cwd)) }),
-    // repo toplevel 目錄的名稱。輸入：無；回傳：{repo}（label 色），不在 repo 時 null（隱藏）。
+    // Name of the repo toplevel directory. Input: none; returns: {repo} (label color), or null (hidden) outside a repo.
     repo_name: () => (git === null ? null : { repo: labelValue(baseName(git.repoRoot)) }),
-    // origin 網址的最後一段（repo 名稱，不含 owner）。
-    // 輸入：無；回傳：{remote_repo}（label 色），不在 repo 或沒有 origin 時 null（隱藏）。
-    remote_repo_name: () => (git?.remoteUrl ? { remote_repo: labelValue(git.remoteUrl.split('/').at(-1) ?? '') } : null),
-    // 目前分支。輸入：無；回傳：{branch}（branch 色，detached 時是 HEAD），不在 repo 時 null（隱藏）。
+    // The last segment of the origin URL (the repo name, without the owner).
+    // Input: none; returns: {remote_repo} (label color), or null (hidden) outside a repo or without an origin.
+    remote_repo_name: () =>
+      git?.remoteUrl ? { remote_repo: labelValue(git.remoteUrl.split('/').at(-1) ?? '') } : null,
+    // Current branch. Input: none; returns: {branch} (branch color, HEAD when detached), or null (hidden) outside a repo.
     branch: () => (git === null ? null : { branch: { text: git.branch, color: 'branch' } }),
-    // 不在 repo 的提示（經典狀態列的 `(no git)`）。輸入：無；回傳：沒有佔位的空值表（模板只有字面文字），在 repo 裡時 null（隱藏）。
+    // Hint for outside a repo (the classic statusline's `(no git)`). Input: none; returns: an empty value table with no placeholders (the template is literal text only), or null (hidden) inside a repo.
     no_git: () => (git === null ? {} : null),
-    // 檔案數量。輸入：無；回傳：{staged}、{modified}、{untracked}、{added}（新增檔）、
-    // {deleted}（刪除檔），各用 statusColors 的同名色。不在 repo 時 null（隱藏）。
-    // 數量為 0 的佔位是 null，用到它的那一段不畫；三種都是 0 時所有段都不畫，元素就隱藏。
+    // File counts. Input: none; returns: {staged}, {modified}, {untracked}, {added} (added files),
+    // {deleted} (deleted files), each using the same-named color in statusColors. null (hidden) outside a repo.
+    // A placeholder with count 0 is null and the segment that uses it is not drawn; when all of them are 0 every segment is skipped, so the element is hidden.
     file_changes: () =>
       git === null
         ? null

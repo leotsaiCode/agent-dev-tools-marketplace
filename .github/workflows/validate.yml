@@ -23,6 +23,9 @@ jobs:
       - name: Install dev dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check TypeScript format
+        run: bun run format:check
+
       # Pinned: `claude plugin test` uses the testing API of this version.
       # plugin validate / test need no login, so no secret is used.
       - name: Install Claude Code

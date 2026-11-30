@@ -108,7 +108,12 @@ function countSubshellCloses(segment: string): number {
 
 /** One segment: a risk, a folder change, or null. */
 function classifySegment(segment: string, dir: string | null, pushed: Array<string | null>): SegmentResult {
-  const words = tokenize(segment.trim().replace(/^[({]+\s*/, "").replace(/\s*[)}]+$/, ""));
+  const words = tokenize(
+    segment
+      .trim()
+      .replace(/^[({]+\s*/, "")
+      .replace(/\s*[)}]+$/, ""),
+  );
   const isBareRm = words[0] === "rm" || words[0] === "\\rm";
   stripCommandPrefixes(words);
 
@@ -206,11 +211,14 @@ function classifyGit(args: string[], dir: string | null): GitRisk | null {
   if (sub === "clean") {
     return { kind: "git-clean", label: "git clean", args: rest, dir: gitDir };
   }
-  const isForcePush = rest.some((a) => a === "--force" || a === "-f" || a.startsWith("--force-with-lease") || a.startsWith("+"));
+  const isForcePush = rest.some(
+    (a) => a === "--force" || a === "-f" || a.startsWith("--force-with-lease") || a.startsWith("+"),
+  );
   if (sub === "push" && isForcePush) {
     return { kind: "git-push-force", label: "git push --force", args: rest, dir: gitDir };
   }
-  const isStagedOnly = sub === "restore" && rest.includes("--staged") && !rest.includes("--worktree") && !rest.includes("-W");
+  const isStagedOnly =
+    sub === "restore" && rest.includes("--staged") && !rest.includes("--worktree") && !rest.includes("-W");
   if ((sub === "checkout" || sub === "restore") && rest.includes(".") && !isStagedOnly) {
     return { kind: "git-checkout", label: `git ${sub} -- .`, args: rest, dir: gitDir };
   }

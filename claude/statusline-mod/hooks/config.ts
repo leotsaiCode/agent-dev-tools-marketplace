@@ -1,12 +1,12 @@
-// 設定的唯一入口：讀使用者共用設定檔（~/.claude/agent-dev-tools.json）的 `statusline-mod` 那一段，
-// 深層合併在 plugin 內附的預設設定（defaults.ts）上（物件逐鍵合併，陣列與純量整個取代）。每次重繪都重讀。
-// 壞掉或型別錯時只退回預設、寫一行 log，不會丟錯。
+// The single entry point for config: reads the `statusline-mod` section of the user's shared config file (~/.claude/agent-dev-tools.json),
+// and deep-merges it over the plugin's bundled defaults (defaults.ts) (objects merge key by key; arrays and scalars are replaced wholesale). Re-read on every redraw.
+// When broken or wrongly typed it only falls back to the defaults and writes one log line, never throwing.
 import type { EngineInterface } from 'claude-code'
 
 import { DEFAULTS } from './defaults'
 
-// 合併後的設定。型別錯的欄位（見 dropWrongFields）已退回預設；更深的值（色碼內容、thresholds、排裡的項目、
-// 元素的 action／url／folder）仍可能是任何值，由用的地方檢查。
+// The merged config. Wrongly typed fields (see dropWrongFields) have fallen back to defaults; deeper values (color code contents, thresholds, items in rows,
+// element action/url/folder) may still be any value and are checked where used.
 export type Settings = {
   rows: Record<string, unknown[][]>
   colors: Record<string, unknown>
@@ -15,27 +15,27 @@ export type Settings = {
   cache_warn_minutes: number
 }
 
-// 共用設定檔裡屬於本 plugin 的鍵。
+// The key in the shared config file that belongs to this plugin.
 const PLUGIN_KEY = 'statusline-mod'
 
-// 已經寫過的 log 訊息；同樣的訊息只寫一次，避免每次重繪都洗版（hot reload 後重新開始）。
+// Log messages already written; the same message is written only once, to avoid flooding on every redraw (restarts after hot reload).
 const logged = new Set<string>()
 
-// 寫一行 log 到 transcript；同樣的訊息只寫第一次。
-// 輸入：$ 與訊息；回傳：無。
+// Write one log line to the transcript; the same message is written only the first time.
+// Input: $ and the message; returns: nothing.
 export function logOnce($: EngineInterface, message: string) {
   if (logged.has(message)) return
   logged.add(message)
   $.ui.log(`statusline: ${message}`)
 }
 
-// 是不是一般物件（不含 null 與陣列）。輸入：值；回傳：是否為物件。
+// Whether it is a plain object (excluding null and arrays). Input: value; returns: whether it is an object.
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-// 深層合併：兩邊都是物件時逐鍵合併，否則 over 整個取代 base（over 沒寫時保留 base）。
-// 輸入：預設值、使用者的值；回傳：合併後的新值（不改動輸入）。
+// Deep merge: when both sides are objects merge key by key, otherwise over replaces base wholesale (base is kept when over is unset).
+// Input: default value, the user's value; returns: the merged new value (inputs are not mutated).
 function deepMerge(base: unknown, over: unknown): unknown {
   if (over === undefined) return base
   if (!isObject(base) || !isObject(over)) return over
@@ -44,13 +44,14 @@ function deepMerge(base: unknown, over: unknown): unknown {
   return out
 }
 
-// 檢查使用者那一段的欄位型別，型別錯的欄位刪掉（之後合併時就用預設）並寫一行 log。
-// 頂層欄位要和預設同型別（物件或數字）；rows 底下每個介面要是「陣列的陣列」；快取分鐘數要是正數；
-// elements.<名稱> 要是物件，其 color 要是字串、statusColors 要是值皆為字串的物件。
-// 輸入：$、共用設定檔路徑、預設設定、使用者那一段（物件）；回傳：刪掉錯誤欄位後的新物件。
+// Check the field types of the user's section, delete wrongly typed fields (so the default is used when merging) and write one log line.
+// Top-level fields must have the same type as the default (object or number); each surface under rows must be an "array of arrays"; cache minutes must be positive;
+// elements.<name> must be an object, its color must be a string, and statusColors must be an object whose values are all strings.
+// Input: $, shared config file path, default config, the user's section (object); returns: a new object with the wrong fields removed.
 function dropWrongFields($: EngineInterface, path: string, defaults: Settings, section: Record<string, unknown>) {
-  // 寫一行欄位型別錯的 log。輸入：欄位路徑；回傳：無。
-  const wrong = (field: string) => logOnce($, `共用設定檔 ${path} 的 ${PLUGIN_KEY}.${field} 型別或值錯誤，改用預設值`)
+  // Write one log line for a wrongly typed field. Input: field path; returns: nothing.
+  const wrong = (field: string) =>
+    logOnce($, `Shared config ${path}: ${PLUGIN_KEY}.${field} has the wrong type or value, using the default`)
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(section)) {
     const fallback = (defaults as Record<string, unknown>)[key]
@@ -58,7 +59,7 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
     if (isSameType) out[key] = value
     else wrong(key)
   }
-  // 只留下 isValid 通過的鍵，其他的寫 log。輸入：物件、它的欄位路徑、檢查函式；回傳：新物件。
+  // Keep only the keys that pass isValid, and log the others. Input: object, its field path, check function; returns: a new object.
   const keepValid = (value: Record<string, unknown>, at: string, isValid: (item: unknown, key: string) => boolean) => {
     const kept: Record<string, unknown> = {}
     for (const [key, item] of Object.entries(value)) {
@@ -67,11 +68,13 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
     }
     return kept
   }
-  // 分鐘數要是正數。輸入：值；回傳：是否為正數。
+  // Minutes must be positive. Input: value; returns: whether it is positive.
   const isMinutes = (value: unknown) => typeof value === 'number' && value > 0
-  // every 的閉包：輸入一排；回傳它是不是陣列。
-  if (isObject(out.rows)) out.rows = keepValid(out.rows, 'rows', value => Array.isArray(value) && value.every(row => Array.isArray(row)))
-  if (isObject(out.cache_ttl_minutes)) out.cache_ttl_minutes = keepValid(out.cache_ttl_minutes, 'cache_ttl_minutes', isMinutes)
+  // every closure: input one row; returns whether it is an array.
+  if (isObject(out.rows))
+    out.rows = keepValid(out.rows, 'rows', value => Array.isArray(value) && value.every(row => Array.isArray(row)))
+  if (isObject(out.cache_ttl_minutes))
+    out.cache_ttl_minutes = keepValid(out.cache_ttl_minutes, 'cache_ttl_minutes', isMinutes)
   if ('cache_warn_minutes' in out && !isMinutes(out.cache_warn_minutes)) {
     delete out.cache_warn_minutes
     wrong('cache_warn_minutes')
@@ -80,7 +83,7 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
     const elements = keepValid(out.elements, 'elements', isObject)
     for (const [name, element] of Object.entries(elements)) {
       const at = `elements.${name}`
-      // 元素的 color 與 statusColors 的值只認字串；其他值（例如舊的 color 物件）丟掉，留預設顏色。
+      // An element's color and statusColors values accept only strings; other values (e.g. the old color object) are dropped, leaving the default color.
       const isString = (item: unknown) => typeof item === 'string'
       const kept = keepValid(element as Record<string, unknown>, at, (item, key) =>
         key === 'color' ? isString(item) : key === 'statusColors' ? isObject(item) : true,
@@ -93,9 +96,9 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
   return out
 }
 
-// 讀共用設定檔裡本 plugin 那一段。
-// 輸入：$、預設設定（檢查欄位型別用）；回傳：那一段（已刪掉型別錯的欄位）；
-// 檔案不存在、壞掉或那一段不是物件時回傳 {}（後兩者寫一行指出路徑的 log）。
+// Read this plugin's section of the shared config file.
+// Input: $, default config (used to check field types); returns: that section (wrongly typed fields removed);
+// returns {} when the file is missing, broken, or the section is not an object (the latter two log one line naming the path).
 async function readUserSection($: EngineInterface, defaults: Settings) {
   const home = await $.env.get('HOME')
   if (home === undefined) return {}
@@ -105,24 +108,24 @@ async function readUserSection($: EngineInterface, defaults: Settings) {
   try {
     raw = JSON.parse(await $.fs.read(path))
   } catch (error) {
-    logOnce($, `共用設定檔 ${path} 不是合法的 JSON，改用預設設定：${String(error)}`)
+    logOnce($, `Shared config ${path} is not valid JSON, using the default config: ${String(error)}`)
     return {}
   }
   if (!isObject(raw)) {
-    logOnce($, `共用設定檔 ${path} 不是物件，改用預設設定`)
+    logOnce($, `Shared config ${path} is not an object, using the default config`)
     return {}
   }
   const section = raw[PLUGIN_KEY]
   if (section === undefined) return {}
   if (!isObject(section)) {
-    logOnce($, `共用設定檔 ${path} 的 "${PLUGIN_KEY}" 不是物件，改用預設設定`)
+    logOnce($, `Shared config ${path}: "${PLUGIN_KEY}" is not an object, using the default config`)
     return {}
   }
   return dropWrongFields($, path, defaults, section)
 }
 
-// 讀出這次重繪要用的設定：預設設定合併上使用者那一段。
-// 輸入：$；回傳：合併後的設定。
+// Read the config to use for this redraw: the defaults merged with the user's section.
+// Input: $; returns: the merged config.
 export async function loadSettings($: EngineInterface): Promise<Settings> {
   return deepMerge(DEFAULTS, await readUserSection($, DEFAULTS)) as Settings
 }

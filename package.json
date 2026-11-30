@@ -1,5 +1,9 @@
 {
   "private": true,
+  "scripts": {
+    "format": "bun fmt 'scripts/**/*.ts' 'claude/**/*.{ts,tsx}'",
+    "format:check": "bun run format --check"
+  },
   "devDependencies": {
     "@types/bun": "^1.4.5"
   }

@@ -1,16 +1,16 @@
-// model 這組元素：model、effort、model_with_effort。
-// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs）。
+// The model element group: model, effort, model_with_effort.
+// Text templates are fixed in TEMPLATES in core.tsx, colors come from the configured colors, and the rules follow the classic statusline (claude/statusline/src/statusline.rs).
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnStepInput } from 'claude-code'
 
 import type { ElementTable, Value } from '../core'
 
-// 最後一次看到的 effort 等級；存在 $.state，畫面讀它時會自動在變動後重繪。
+// The last effort level seen; stored in $.state, so a view that reads it redraws automatically after it changes.
 const effortLevel = atom({ plugin: 'statusline-mod', key: 'effort' } as const, null)
 
-// 依 effort 等級挑 設定 colors 的 key，規則同經典狀態列的 effort_color：
-// low 用 label、medium 用 ok、high 用 warn、其他（xhigh、max）用 crit。
-// 輸入：等級字串；回傳：設定 colors 的 key。
+// Pick a key of the configured colors by effort level, same rules as the classic statusline's effort_color:
+// low uses label, medium uses ok, high uses warn, anything else (xhigh, max) uses crit.
+// Input: level string; returns: a key of the configured colors.
 function effortColor(level: string) {
   if (level === 'low') return 'label'
   if (level === 'medium') return 'ok'
@@ -18,11 +18,11 @@ function effortColor(level: string) {
   return 'crit'
 }
 
-// 把 $.session.model() 回傳的模型 ID 轉成顯示名稱，例如 `claude-opus-5-5` → `Opus 5.5`、
-// `claude-sonnet-4-5-20250929` → `Sonnet 4.5`、`claude-3-5-haiku-20241022` → `Haiku 3.5`；
-// 結尾的 `[1m]`（1M context）轉成 ` (1M)`。不是 claude-* ID 的字串（例如已經是顯示名稱）原樣回傳。
-// （engine 沒有提供模型顯示名稱的 API，只能從 ID 推。）
-// 輸入：模型 ID；回傳：顯示名稱。
+// Convert the model ID returned by $.session.model() into a display name, e.g. `claude-opus-5-5` → `Opus 5.5`,
+// `claude-sonnet-4-5-20250929` → `Sonnet 4.5`, `claude-3-5-haiku-20241022` → `Haiku 3.5`;
+// a trailing `[1m]` (1M context) becomes ` (1M)`. Strings that are not claude-* IDs (e.g. already a display name) are returned unchanged.
+// (The engine has no API for the model display name, so it can only be derived from the ID.)
+// Input: model ID; returns: display name.
 export function prettyModelName(id: string) {
   const match = /^claude-(.+?)(\[1m\])?$/.exec(id)
   if (match === null) return id
@@ -34,31 +34,31 @@ export function prettyModelName(id: string) {
   return match[2] ? `${name} (1M)` : name
 }
 
-// 記下 effort 等級，來源是 turn.step（每次送出模型請求都有，不必等到第一次工具呼叫）；子 agent 的請求不算。
-// 不訂閱 classic PostToolUse／Stop：app 內建的 cc-plugin-sec-default 排在前面且不往下傳，訂了也收不到。
-// 由 elements/index.ts 唯一的 turn.step hook 呼叫。
-// 輸入：$ 與 turn.step 的 e（這次請求的 model、effort；子 agent 的請求帶 agentId）；回傳：無（等寫入完成）。
+// Record the effort level, sourced from turn.step (present on every model request, no need to wait for the first tool call); sub-agent requests do not count.
+// Do not subscribe to classic PostToolUse / Stop: the app's built-in cc-plugin-sec-default is ordered first and does not pass events on, so they would never arrive.
+// Called by the single turn.step hook in elements/index.ts.
+// Input: $ and the turn.step e (this request's model and effort; a sub-agent's request carries agentId); returns: nothing (waits for the write to finish).
 export async function recordEffort($: EngineInterface, e: TurnStepInput) {
   const level = e.effort
-  // 更新函式：輸入無（不看舊值）；回傳這次請求的 effort 等級。
+  // Updater function: input: none (ignores the old value); returns the effort level of this request.
   if (e.agentId === undefined && typeof level === 'string') await update($, effortLevel, () => level)
 }
 
-// 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。
-// 輸入：$；回傳：model、effort、model_with_effort 三個元素；佔位 {model}（粗體、model 色）與
-// {effort}（等級名稱，依等級取色，但不是門檻數值，元素 color 也會改它；還沒有資料時是 null）。
+// Get the data this element group needs and return a table of element name -> implementation (merged into the full table by elements/index.ts).
+// Input: $; returns: the three elements model, effort, model_with_effort; placeholder {model} (bold, model color) and
+// {effort} (the level name, colored by level, but not a threshold value, so the element color can also change it; null when there is no data yet).
 export async function loadModelElements($: EngineInterface): Promise<ElementTable> {
   const model: Value = { text: prettyModelName(await $.session.model()), color: 'model', bold: true }
   const level = await read($, effortLevel)
   const effort: Value | null = level === null ? null : { text: level, color: effortColor(level), recolorable: true }
 
   return {
-    // 模型名稱。輸入：無；回傳：{model}，一律有值。
+    // Model name. Input: none; returns: {model}, always has a value.
     model: () => ({ model }),
-    // effort 等級。輸入：無；回傳：{effort}，還沒有 effort 時 null（整個隱藏）。
+    // Effort level. Input: none; returns: {effort}, or null (hidden entirely) when there is no effort yet.
     effort: () => (effort === null ? null : { effort }),
-    // 模型名稱加 effort。輸入：無；回傳：{model}、{effort}；
-    // 沒有 effort 時 {effort} 是 null，模板裡用到它的那一段不畫。
+    // Model name plus effort. Input: none; returns: {model}, {effort};
+    // when there is no effort, {effort} is null and the segment of the template that uses it is not drawn.
     model_with_effort: () => ({ model, effort }),
   }
 }

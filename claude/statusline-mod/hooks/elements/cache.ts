@@ -1,7 +1,7 @@
-// 快取倒數這組元素：cache_countdown（主對話的 prompt cache 還剩多久到期）。
-// 從主對話最後一次送出模型請求（turn.step）的時間起算，子 agent 的請求不算；
-// 快取壽命依帳號種類（有 rate limit 資料就是訂閱）取設定的 cache_ttl_minutes。
-// 文字模板固定在 core.tsx 的 TEMPLATES，顏色取自設定的 colors，規則同經典狀態列（claude/statusline/）。
+// The cache countdown element group: cache_countdown (how long until the main conversation's prompt cache expires).
+// Counted from the time of the main conversation's last model request (turn.step); sub-agent requests do not count.
+// The cache lifetime uses the configured cache_ttl_minutes by account type (rate limit data present means a subscription).
+// Text templates are fixed in TEMPLATES in core.tsx, colors come from the configured colors, and the rules match the classic statusline (claude/statusline/).
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnCompleteInput, TurnStepInput } from 'claude-code'
 
@@ -9,29 +9,29 @@ import type { ElementTable, Value } from '../core'
 import { loadSettings } from '../config'
 import { baseName, readGitInfo } from './git'
 
-// 主對話最後一次送出模型請求的時間（$.clock.now() 的毫秒）；存在 $.state，寫入後讀它的畫面會自動重繪。
+// Time of the main conversation's last model request (milliseconds from $.clock.now()); stored in $.state, so any view that reads it redraws automatically after a write.
 const lastRequestAt = atom({ plugin: 'statusline-mod', key: 'lastRequestAt' } as const, null)
 
 const MINUTE = 60_000
-// 閒置時多久重繪一次倒數並檢查要不要通知（毫秒），同經典狀態列的 refreshInterval。
+// How often to redraw the countdown and check whether to notify while idle (milliseconds); same as the classic statusline's refreshInterval.
 const TICK_MS = 10_000
 
-// 10 秒計時器是否已啟動（見 startCacheTimer）；hot reload 後模組變數重來，下次呼叫就重新啟動。
+// Whether the 10-second timer has started (see startCacheTimer); after hot reload module variables start over, so the next call starts it again.
 let isTimerStarted = false
-// 主對話這一輪是否還在跑（送出請求後、turn.complete 前）；在跑時每一步都會刷新快取，不必通知。
+// Whether the main conversation's current turn is still running (after a request is sent, before turn.complete); while running, every step refreshes the cache, so no notification is needed.
 let isTurnRunning = false
-// 已經通知過的那次請求時間；同一次請求只通知一次，下一次請求的時間不同就自然重來。
+// Time of the request already notified about; one request notifies only once, and the next request has a different time, so it naturally starts over.
 let notifiedFor: number | null = null
-// 讀設定的快取壽命與提醒門檻（預設設定合併共用設定檔；非正數已由 config.ts 退回預設）。
-// 輸入：$；回傳：{ subscription, apiKey, warn }（分鐘）。
+// Read the configured cache lifetime and warning threshold (default settings merged with the shared settings file; non-positive values already fall back to defaults in config.ts).
+// Input: $; returns: { subscription, apiKey, warn } (minutes).
 export async function readCacheSettings($: EngineInterface) {
   const settings = await loadSettings($)
   const ttl = settings.cache_ttl_minutes
   return { subscription: ttl.subscription, apiKey: ttl.api_key, warn: settings.cache_warn_minutes }
 }
 
-// 剩餘時間的文字：10 分鐘以上同 rate limit 倒數（`45m`、`1h0m`），10 分鐘以內寫到秒（`4m30s`）。
-// 輸入：剩餘毫秒（> 0）；回傳：文字。
+// Text for the remaining time: 10 minutes or more matches the rate limit countdown (`45m`, `1h0m`); under 10 minutes it goes down to seconds (`4m30s`).
+// Input: remaining milliseconds (> 0); returns: text.
 export function formatLeft(ms: number) {
   const seconds = Math.floor(ms / 1000)
   const minutes = Math.floor(seconds / 60)
@@ -40,8 +40,8 @@ export function formatLeft(ms: number) {
   return hours > 0 ? `${hours}h${minutes % 60}m` : `${minutes}m`
 }
 
-// 算出快取還剩多久。
-// 輸入：$；回傳：{ at（請求時間）、left（毫秒，可能 ≤ 0）、ttl、warn（毫秒）}，主對話還沒送出過請求時 null。
+// Work out how much cache time is left.
+// Input: $; returns: { at (request time), left (milliseconds, may be <= 0), ttl, warn (milliseconds) }, or null if the main conversation has not sent a request yet.
 export async function cacheLeft($: EngineInterface) {
   const at = await read($, lastRequestAt)
   if (at === null) return null
@@ -51,27 +51,27 @@ export async function cacheLeft($: EngineInterface) {
   return { at, left: at + ttl - (await $.clock.now()), ttl, warn: settings.warn * MINUTE }
 }
 
-// 主對話送出模型請求時記下時間（寫進 $.state 就會重繪）；子 agent 的請求（有 agentId）不算。
-// 由 elements/index.ts 唯一的 turn.step hook 呼叫。
-// 輸入：$ 與 turn.step 的 e；回傳：無（等寫入完成）。
+// Record the time when the main conversation sends a model request (writing to $.state triggers a redraw); sub-agent requests (with an agentId) do not count.
+// Called by the single turn.step hook in elements/index.ts.
+// Input: $ and the turn.step e; returns: nothing (waits for the write to finish).
 export async function recordRequest($: EngineInterface, e: TurnStepInput) {
   if (e.agentId !== undefined) return
   isTurnRunning = true
   const now = await $.clock.now()
-  // 更新函式：輸入無（不看舊值）；回傳這次請求的時間。
+  // Updater function: input: none (ignores the old value); returns the time of this request.
   await update($, lastRequestAt, () => now)
 }
 
-// 主對話這一輪結束時記下「不在跑了」；子 agent 的那一輪不算。由 elements/index.ts 唯一的 turn.complete hook 呼叫。
-// 輸入：turn.complete 的 e；回傳：無。
+// Record "not running" when the main conversation's turn ends; a sub-agent's turn does not count. Called by the single turn.complete hook in elements/index.ts.
+// Input: the turn.complete e; returns: nothing.
 export function recordTurnEnd(e: TurnCompleteInput) {
   if (e.agentId === undefined) isTurnRunning = false
 }
 
-// 每 10 秒：重繪倒數（閒置時畫面不會自己更新），剩餘時間進入提醒門檻時發一則系統通知。
-// 不通知的情況：還沒送出過請求、這一輪還在跑、快取壽命不比門檻長（例如 API key 的 5 分鐘，一開始就在門檻內）、
-// 已經過期、這次請求已經通知過。
-// 輸入：$；回傳：無。
+// Every 10 seconds: redraw the countdown (the view does not update by itself while idle), and send a system notification when the remaining time enters the warning threshold.
+// No notification when: no request has been sent yet, the turn is still running, the cache lifetime is not longer than the threshold (e.g. an API key's 5 minutes is inside the threshold from the start),
+// it has already expired, or this request has already been notified.
+// Input: $; returns: nothing.
 async function tickCache($: EngineInterface) {
   const state = await cacheLeft($)
   if (state === null) return
@@ -80,26 +80,28 @@ async function tickCache($: EngineInterface) {
   if (!isDue || isTurnRunning || notifiedFor === state.at) return
   notifiedFor = state.at
   const git = await readGitInfo($)
-  await $.ui.notify(`快取剩 ${state.warn / MINUTE} 分鐘到期：${baseName(git?.repoRoot ?? (await $.session.cwd()))}`)
+  await $.ui.notify(
+    `Cache expires in ${state.warn / MINUTE} minutes: ${baseName(git?.repoRoot ?? (await $.session.cwd()))}`,
+  )
 }
 
-// 開始每 10 秒呼叫 tickCache，只啟動一次。由 elements/index.ts 的 startElements（session.start）呼叫，
-// 第一次重繪（loadCacheElements）時也會呼叫，所以 mod 在 session 進行中才載入也會啟動。
-// 輸入：$；回傳：無。
+// Start calling tickCache every 10 seconds, only once. Called by startElements (session.start) in elements/index.ts,
+// and also on the first redraw (loadCacheElements), so it starts even if the mod is loaded mid-session.
+// Input: $; returns: nothing.
 export function startCacheTimer($: EngineInterface) {
   if (isTimerStarted) return
   isTimerStarted = true
-  // 每 10 秒觸發一次。輸入：無；回傳：tickCache 的 Promise。
+  // Fires every 10 seconds. Input: none; returns: the Promise from tickCache.
   $.clock.every(TICK_MS, () => tickCache($))
 }
 
-// 取得這組元素要的資料，回傳元素名稱 → 實作的表（由 elements/index.ts 併進總表）。
-// 輸入：$；回傳：cache_countdown 的佔位 {left}：剩餘比門檻多是 ok 色、門檻內 warn 色、
-// 過期寫 `expired`（crit 色）；主對話還沒送出過請求時 null（隱藏）。
+// Get the data this element group needs and return a table of element name -> implementation (merged into the full table by elements/index.ts).
+// Input: $; returns: the cache_countdown placeholder {left}: ok color when the remaining time is above the threshold, warn color within the threshold,
+// `expired` (crit color) once expired; null (hidden) when the main conversation has not sent a request yet.
 export async function loadCacheElements($: EngineInterface): Promise<ElementTable> {
   startCacheTimer($)
   const state = await cacheLeft($)
-  // 依剩餘時間挑值與顏色。輸入：無；回傳：{left} 的值。
+  // Pick the value and color by remaining time. Input: none; returns: the value of {left}.
   const leftValue = (): Value | null => {
     if (state === null) return null
     if (state.left <= 0) return { text: 'expired', color: 'crit' }
@@ -107,7 +109,7 @@ export async function loadCacheElements($: EngineInterface): Promise<ElementTabl
   }
   const left = leftValue()
   return {
-    // 快取倒數。輸入：無；回傳：{left}，還沒有請求時 null（隱藏）。
+    // Cache countdown. Input: none; returns: {left}, or null (hidden) when there is no request yet.
     cache_countdown: () => (left === null ? null : { left }),
   }
 }

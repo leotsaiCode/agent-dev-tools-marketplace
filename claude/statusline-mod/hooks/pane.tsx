@@ -1,65 +1,68 @@
-// VS Code 的 Mod 狀態列：VS Code 不畫提示框上方的狀態列，所以改在一個 Pane 裡畫同一棵 tree。
-// vscode 接上時（session 開始時已接上，或之後才 attach），介面開關 show_on_vscode 開著就自動打開；
-// 使用者自己關掉之後，這個 session 不再自動打開。
+// Mod statusline in a pane: terminal / desktop / VS Code can be chosen via userConfig.
+// When a surface that chose the pane attaches, it opens automatically if the surface toggle is on;
+// once the user closes it themselves, it no longer auto-opens for this session.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, PluginOptions } from 'claude-code'
 
 import { drawStatusline, isSurfaceShown } from './core'
+import { positionStrategy } from './positions'
 
-// Pane 的 id 與標題。
+// Pane id and title.
 const PANE_ID = 'statusline'
 const PANE_TITLE = 'Statusline'
-// Pane 沒有狀態列可畫時（非 vscode 介面、開關關閉、沒有排、所有 row 都空）顯示的說明。
-const EMPTY_HINT = 'Mod 狀態列沒有內容（Pane 只在 VS Code 畫狀態列）'
+// Hint shown when the Pane has no statusline to draw (position mismatch, toggle off, no rows, or all rows empty).
+const EMPTY_HINT = 'Mod statusline has no content (check the surface toggle, position, and rows settings)'
 
-// 使用者是否在這個 session 自己關掉過 Pane；存在 $.state（session 內有效，reload 也保留）。
-const paneClosedByPerson = atom(
-  { plugin: 'statusline-mod', key: 'paneClosedByPerson' } as const,
-  false,
-)
+// Whether the user has closed the Pane themselves in this session; stored in $.state (valid within the session, kept across reload).
+const paneClosedByPerson = atom({ plugin: 'statusline-mod', key: 'paneClosedByPerson' } as const, false)
 
-// 使用者沒關掉過、而且介面開關 show_on_vscode 開著時，打開 Pane。
-// 輸入：$、register 收到的 options；回傳：無（等 $.ui.open 完成）。
-async function openPaneIfEnabled($: EngineInterface, options: PluginOptions) {
-  if (!isSurfaceShown(options, 'vscode') || (await read($, paneClosedByPerson))) return
+// Open the Pane when an attached surface has the pane enabled and the user has not closed it.
+// Input: $, userConfig, the list of surfaces to check; returns: nothing (waits for $.ui.open to finish).
+async function openPaneIfEnabled($: EngineInterface, options: PluginOptions, surfaces: readonly string[]) {
+  if (
+    !surfaces.some(
+      surface => isSurfaceShown(options, surface) && positionStrategy(options, surface).component === 'Pane',
+    )
+  )
+    return
+  if (await read($, paneClosedByPerson)) return
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
 }
 
-// session 開始時 vscode 已經接上：打開 Pane。由 register.tsx 唯一的 session.start hook 呼叫
-// （同一個 module 不能對 session.start 註冊兩次）。
-// 輸入：$、register 收到的 options；回傳：無（等 Pane 打開完成）。
+// Check the already-attached surfaces when the session starts. Called by the only session.start hook in register.tsx
+// (a module cannot register session.start twice).
+// Input: $, the options received by register; returns: nothing (waits for the Pane to open).
 export async function openPaneOnStart($: EngineInterface, options: PluginOptions) {
-  if ((await $.session.surfaces()).includes('vscode')) await openPaneIfEnabled($, options)
+  await openPaneIfEnabled($, options, await $.session.surfaces())
 }
 
-// 註冊 Pane 相關的 hook。
-// 輸入：register 收到的 on 與 options（介面開關）；回傳：無。
+// Register the Pane-related hooks.
+// Input: the on and options (surface toggles) received by register; returns: nothing.
 export function trackPane(on: On, options: PluginOptions) {
-  // vscode 之後才接上：打開 Pane。
-  // 輸入：$、e（接上的介面）、next；回傳：next(e) 的結果。
-  on('session.attach', { surface: 'vscode' }, async ($, e, next) => {
+  // Also check surfaces that attach later.
+  // Input: $, e (the attached surface), next; returns: the result of next(e).
+  on('session.attach', async ($, e, next) => {
     const attached = await next(e)
-    await openPaneIfEnabled($, options)
+    await openPaneIfEnabled($, options, [e.surface])
     return attached
   })
 
-  // 畫 Pane 的內容。Pane 是整個 session 共用的一個實例，會出現在每個接上的介面（例如同時接著
-  // desktop 時，desktop 也看得到）。只有 vscode 畫狀態列（desktop、terminal 已經畫在提示框上方）；
-  // 其他介面、或 vscode 沒有內容可畫時，畫一行暗色說明。
-  // 不交給 next(e)：這個 Pane 是 mod 自己開的，engine 底下沒有它的畫面，畫不出東西時 engine 會關掉 Pane。
-  // 輸入：$、e（哪個介面、Pane 的大小等）；回傳：要畫的 tree。
+  // The Pane is a single instance shared by the whole session; each surface's settings decide whether to draw the statusline here.
+  // When no pane is chosen or there is no content, draw one dim line of hint.
+  // Not passed to next(e): this Pane is opened by the mod itself, the engine has no view for it, and the engine closes a Pane that draws nothing.
+  // Input: $, e (which surface, the Pane size, etc.); returns: the tree to draw.
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
-    const tree = e.surface === 'vscode' ? await drawStatusline($, e, options) : null
+    const tree = await drawStatusline($, e, options)
     if (tree !== null) return tree
     const { Text } = $.ui.resolve(e)
     return <Text dimColor>{EMPTY_HINT}</Text>
   })
 
-  // 使用者自己關掉 Pane（origin person）：記下來，之後不再自動打開。
-  // 輸入：$、e（關掉的是哪個 Pane、誰關的）、next；回傳：next(e) 的結果（照常關閉）。
+  // The user closes the Pane themselves (origin person): record it so it no longer auto-opens.
+  // Input: $, e (which Pane was closed and by whom), next; returns: the result of next(e) (closes as usual).
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE_ID && e.origin.kind === 'person') {
-      // 更新函式：輸入無（不看舊值）；回傳 true（記下已關掉）。
+      // Updater: input none (ignores the old value); returns true (records that it was closed).
       await update($, paneClosedByPerson, () => true)
     }
     return next(e)

@@ -1,33 +1,34 @@
-// Mod 狀態列的共用核心：套用固定的文字模板與設定的顏色覆寫、收合分隔符號、把每個 row畫成 tree。
-// 各組元素（elements/ 底下）只負責「算出每個佔位的值與它該用哪個顏色」，其餘都在這裡處理。
+// Shared core of the Mod statusline: applies the fixed text templates and configured color overrides, collapses separators, and renders each row as a tree.
+// Each element group (under elements/) only computes "each placeholder's value and which color it should use"; everything else is handled here.
 import type { EngineInterface, PluginOptions, RenderInput } from 'claude-code'
 
 import { type Action, loadActionVars, resolveAction } from './actions'
 import { loadSettings, logOnce } from './config'
 import { loadElements } from './elements'
+import { positionStrategy } from './positions'
 
-// 一個佔位（模板裡的 `{名稱}`）的值。
-// text：顯示的文字；color：取色用的 key（見 colorSource，例如 'warn'、'staged'、'branch'）；bold：是否粗體；
-// recolorable：取色 key 是等級色、但不是門檻數值（effort），所以元素的 color 仍會改它（門檻數值與 git 計數不改）。
+// The value of one placeholder (`{name}` in a template).
+// text: the displayed text; color: the color key (see colorSource, e.g. 'warn', 'staged', 'branch'); bold: whether bold;
+// recolorable: the color key is a level color but not a threshold value (effort), so the element's color can still override it (threshold values and git counts are not overridden).
 export type Value = { text: string; color: string; bold?: boolean; recolorable?: boolean }
 
-// 用 label 色的佔位值（目錄、repo 名稱、token 數、時間等經典狀態列畫成 DIM／灰色的文字）。
-// 輸入：文字；回傳：值。
+// A placeholder value using the label color (directory, repo name, token count, time, etc. drawn as DIM/gray text in the classic statusline).
+// Input: text; returns: the value.
 export function labelValue(text: string): Value {
   return { text, color: 'label' }
 }
 
-// 一個元素的各個佔位：佔位名稱 → 值。值是 null 代表這個佔位沒有資料，模板裡用到它的那一段整段不畫。
+// The placeholders of one element: placeholder name -> value. A null value means the placeholder has no data, so the whole template segment that uses it is not drawn.
 export type Values = Record<string, Value | null>
 
-// 一個元素的實作：資料已由該組的載入函式先取好，這裡只回傳各佔位的值；整個元素沒資料時回傳 null（隱藏）。
-// （engine 規定 $ 只能傳給檔案頂層宣告或 import 進來的函式，所以元素本身不拿 $。）
+// The implementation of one element: the group's load function has already fetched the data, so this only returns each placeholder's value; returns null when the whole element has no data (hidden).
+// (The engine only lets $ be passed to functions declared at a file's top level or imported, so elements themselves do not take $.)
 export type ElementRender = () => Values | null
 
-// 元素表：元素名稱 → 實作。
+// Element table: element name -> implementation.
 export type ElementTable = Record<string, ElementRender>
 
-// 設定的 elements.<名稱>：該元素的 color、action、url、folder（使用者可能寫錯成任何值）。
+// The configured elements.<name>: the element's color, action, url, folder (the user may have written any value).
 export type ElementOptions = {
   color?: unknown
   action?: unknown
@@ -35,30 +36,30 @@ export type ElementOptions = {
   folder?: unknown
 }
 
-// 畫一個介面要用的設定。rows：這個介面每個 row 依序列出的元素名稱（使用者可能寫成非字串）；
-// elements：元素名稱 → 元素設定。
+// The config needed to render one surface. rows: the element names listed in order for each row of this surface (the user may have written non-strings);
+// elements: element name -> element config.
 type SurfaceConfig = { surface: string; rows: unknown[][]; elements: Record<string, unknown> }
 
-// 畫出來的一小段文字。color：設定裡寫的色碼（還沒檢查，可能是任何值）；source：它在設定裡的路徑（log 用）；
-// fixed：門檻數值與 git 計數，元素的 color 不改它。
+// A small piece of rendered text. color: the color code written in config (not yet checked, may be any value); source: its path in the config (for logs);
+// fixed: threshold values and git counts, which the element's color does not override.
 type Part = { text: string; color: unknown; source: string; fixed: boolean; bold?: boolean }
 
-// 檢查過色碼、可以畫的一段：color 不合法時 undefined（不上色）。
+// A piece whose color code has been checked and can be drawn: undefined when color is invalid (not colored).
 type CheckedPart = { text: string; color: string | undefined; bold?: boolean }
 
 const SEPARATOR = '|'
-// 全域 colors 的 key：等級色與標籤色。
+// Keys of the global colors: level colors and label color.
 const GLOBAL_KEYS = new Set(['ok', 'warn', 'crit', 'label'])
-// 依門檻變色的等級；元素 `color` 不改這些段（仍依等級）。
+// Levels that change color by threshold; the element `color` does not override these pieces (they still follow the level).
 const THRESHOLD_KEYS = new Set(['ok', 'warn', 'crit'])
-// file_changes 計數的 git 狀態色 key；顏色取自 elements.file_changes.statusColors，元素 `color` 不改這些段。
+// Git status color keys for file_changes counts; colors come from elements.file_changes.statusColors, and the element `color` does not override these pieces.
 const STATUS_KEYS = new Set(['staged', 'modified', 'untracked', 'added', 'deleted'])
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
-// 模板裡的佔位寫法 `{名稱}`。
+// Placeholder syntax in templates: `{name}`.
 const PLACEHOLDER = /\{(\w+)\}/g
 
-// 每個元素固定的文字模板（使用者不能覆寫）：元素名稱 → 段落陣列。
-// 每段可含佔位 `{名稱}`；某段的佔位沒資料時整段不畫，留下的段之間補一個空白。
+// The fixed text template of each element (users cannot override it): element name -> array of segments.
+// Each segment may contain placeholders `{name}`; when a segment's placeholder has no data the whole segment is not drawn, and a single space is added between the remaining segments.
 const TEMPLATES: Record<string, string[]> = {
   model: ['{model}'],
   effort: ['[{effort}]'],
@@ -82,12 +83,12 @@ const TEMPLATES: Record<string, string[]> = {
   cache_countdown: ['Cache {left}'],
 }
 
-// 把模板的各段落填上佔位的值，拆成一串值（字面文字是用 label 色的值）。
-// 規則：段落裡任何一個佔位的值是 null（沒資料），整段不畫；不認得的佔位（例如 `{foo}`）原樣當字面文字；
-// 留下來的段落之間補一個空白。
-// 輸入：段落陣列、元素的各佔位值；回傳：一串值（可能是空的，代表元素隱藏）。
+// Fill a template's segments with placeholder values and split them into a list of values (literal text is a value using the label color).
+// Rules: if any placeholder in a segment has a null value (no data), the whole segment is not drawn; unrecognized placeholders (e.g. `{foo}`) are kept as literal text;
+// a single space is added between the remaining segments.
+// Input: segment array, the element's placeholder values; returns: a list of values (possibly empty, meaning the element is hidden).
 function fillSegments(segments: string[], values: Values): Value[] {
-  // 一段字面文字。輸入：文字；回傳：用 label 色的值。
+  // One piece of literal text. Input: text; returns: a value using the label color.
   const literal = (text: string): Value => ({ text, color: 'label' })
   const out: Value[] = []
   for (const segment of segments) {
@@ -110,19 +111,23 @@ function fillSegments(segments: string[], values: Values): Value[] {
     if (out.length > 0) out.push(literal(' '))
     out.push(...pieces)
   }
-  // filter 的閉包：輸入一個值；回傳文字是否非空（空的字面文字不畫）。
+  // filter closure: input one value; returns whether its text is non-empty (empty literal text is not drawn).
   return out.filter(value => value.text !== '')
 }
 
-// 取物件的某個欄位；不是物件時回傳 undefined。輸入：值、欄位名稱；回傳：欄位值。
+// Get a field of an object; returns undefined when it is not an object. Input: value, field name; returns: the field value.
 function field(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
 }
 
-// 查一個佔位的顏色在設定裡的位置：等級色與 label 用全域 colors；git 狀態用 elements.file_changes.statusColors；
-// 其他 key 是元素名稱，用那個元素的 color（例如 model_with_effort 的模型名稱用 model 的 color）。
-// 輸入：取色用的 key、全域 colors、所有元素設定；回傳：[設定裡寫的值, 它的路徑]。
-function colorSource(key: string, colors: Record<string, unknown>, elements: Record<string, unknown>): [unknown, string] {
+// Look up where a placeholder's color lives in the config: level colors and label use the global colors; git status uses elements.file_changes.statusColors;
+// other keys are element names and use that element's color (e.g. the model name in model_with_effort uses model's color).
+// Input: color key, global colors, all element configs; returns: [value written in config, its path].
+function colorSource(
+  key: string,
+  colors: Record<string, unknown>,
+  elements: Record<string, unknown>,
+): [unknown, string] {
   if (GLOBAL_KEYS.has(key)) return [colors[key], `colors.${key}`]
   if (STATUS_KEYS.has(key)) {
     return [field(field(elements.file_changes, 'statusColors'), key), `elements.file_changes.statusColors.${key}`]
@@ -130,16 +135,16 @@ function colorSource(key: string, colors: Record<string, unknown>, elements: Rec
   return [field(elements[key], 'color'), `elements.${key}.color`]
 }
 
-// 套用元素的 color：只有字串生效，門檻數值與 git 計數以外的段全部改成這個顏色；其他值（含舊的 color 物件）忽略。
-// 輸入：畫出的幾段文字、設定檔的 color、元素名稱；回傳：套好顏色的新陣列。
+// Apply the element's color: only a string takes effect, and every piece except threshold values and git counts is changed to this color; other values (including the old color object) are ignored.
+// Input: the rendered pieces, the color from the config file, element name; returns: a new array with the color applied.
 function applyColor(parts: Part[], color: unknown, name: string): Part[] {
   if (typeof color !== 'string') return parts
-  // map 的閉包：輸入一段；回傳 fixed 的段原樣、其他段換成 color 的新段。
+  // map closure: input one piece; returns the piece unchanged if fixed, otherwise a new piece with the color.
   return parts.map(part => (part.fixed ? part : { ...part, color, source: `elements.${name}.color` }))
 }
 
-// 收合分隔符號：刪掉row 頭、row 尾的分隔符號，連續的只留一個。
-// 輸入：一個 row 已算好的項目（分隔符號或元素）；回傳：收合後的陣列（可能是空的）。
+// Collapse separators: remove separators at the start and end of a row, and keep only one of consecutive ones.
+// Input: the computed items of one row (separators or elements); returns: the collapsed array (possibly empty).
 function collapseSeparators<T>(items: (T | typeof SEPARATOR)[]) {
   const out: (T | typeof SEPARATOR)[] = []
   for (const item of items) {
@@ -150,50 +155,53 @@ function collapseSeparators<T>(items: (T | typeof SEPARATOR)[]) {
   return out
 }
 
-// 一個要畫的元素：parts 是文字段；action 是動作（沒有時 null）；
-// key 是它的按鈕 key，用設定檔裡的row 號與位置組成（action-row-位置），元素隱藏或重繪後也不會跟別的按鈕撞號。
+// One element to draw: parts are the text pieces; action is the action (null when none);
+// key is its button key, built from the row number and position in the config (action-row-position), so it never collides with another button even after the element is hidden or redrawn.
 type DrawnElement = { parts: CheckedPart[]; action: Action | null; key: string }
 
-// 把設定檔的每個 row畫成 tree：外層直向 Box，每個 row 是一個 key 為 row-N 的橫向 Box；
-// 每個元素是一個 Text，裡面每段（字面文字、佔位）各是一個帶顏色的 Text；
-// 有動作的元素在文字後面接一個 plain Button（label 是按鈕字元），按下時 `open` 目標。
-// 輸入：$、這次 ui.render 的 e（決定用哪個介面的元素表）、這個介面的設定（排與模板）、元素表、全域 colors；
-// 回傳：tree；所有 row 都空了時回傳 null（呼叫端交給 next(e)，什麼都不畫）。
+// Render each row of the config as a tree: an outer vertical Box, with each row a horizontal Box keyed row-N;
+// each element is a Text, and each piece inside it (literal text, placeholder) is a colored Text;
+// the action step is delegated to the position strategy; data, text templates, colors, separators and layout flow are shared.
+// Input: $, the render event, surface config, element table, global colors, position strategy;
+// returns: the tree; null when all rows are empty (the caller hands off to next(e), drawing nothing).
 export async function drawRows(
   $: EngineInterface,
   e: RenderInput,
   config: SurfaceConfig,
   table: ElementTable,
   colors: Record<string, unknown>,
+  strategy: ReturnType<typeof positionStrategy>,
 ) {
-  const { Box, Text, Button } = $.ui.resolve(e)
+  const elements = $.ui.resolve(e)
+  const { Box, Text } = elements
   const vars = await loadActionVars($)
 
-  // 把一個值查成一段：依 colorSource 找到設定裡的色碼（還沒檢查）。輸入：值；回傳：一段文字。
+  // Look up a value as a piece: find the color code in config via colorSource (not yet checked). Input: value; returns: a piece of text.
   const toPart = (value: Value): Part => {
     const [color, source] = colorSource(value.color, colors, config.elements)
-    const fixed = !value.recolorable &&(THRESHOLD_KEYS.has(value.color) || STATUS_KEYS.has(value.color))
+    const fixed = !value.recolorable && (THRESHOLD_KEYS.has(value.color) || STATUS_KEYS.has(value.color))
     return { text: value.text, color, source, fixed, bold: value.bold }
   }
 
-  // 檢查色碼：不是 #RRGGBB 時寫一行指出設定路徑的 log（同樣的只寫一次），這段不上色。
-  // 輸入：一段；回傳：可以畫的一段。
+  // Check the color code: if it is not #RRGGBB, write one log line naming the config path (the same one only once), and this piece is not colored.
+  // Input: a piece; returns: a piece that can be drawn.
   const check = (part: Part): CheckedPart => {
-    if (typeof part.color === 'string' && HEX_COLOR.test(part.color)) return { text: part.text, color: part.color, bold: part.bold }
-    logOnce($, `${part.source} 的色碼 ${JSON.stringify(part.color)} 不是 #RRGGBB，那段不上色`)
+    if (typeof part.color === 'string' && HEX_COLOR.test(part.color))
+      return { text: part.text, color: part.color, bold: part.bold }
+    logOnce($, `${part.source} color code ${JSON.stringify(part.color)} is not #RRGGBB, leaving that segment uncolored`)
     return { text: part.text, color: undefined, bold: part.bold }
   }
 
-  // 算出一個元素要畫的文字段：不認得的名稱畫成 crit 色的 `?名稱`，沒資料回傳 null。
-  // 模板取 TEMPLATES 裡固定的那一份（設定的 formats 與元素 format 一律不看）。
-  // 輸入：元素名稱、它的元素設定；回傳：套好顏色的文字段，或 null。
+  // Compute the text pieces to draw for one element: an unrecognized name is drawn as a crit-colored `?name`, and no data returns null.
+  // The template is the fixed one in TEMPLATES (the config's formats and element format are never read).
+  // Input: element name, its element config; returns: the colored text pieces, or null.
   const renderElement = (name: string, options: ElementOptions): CheckedPart[] | null => {
     const render = table[name]
     if (render === undefined) return [check(toPart({ text: `?${name}`, color: 'crit' }))]
     const values = render()
     if (values === null) return null
-    // 元素表有、TEMPLATES 漏寫是 plugin bug：退回各佔位各一段，至少畫得出數值。
-    // map 的閉包：輸入佔位名稱；回傳只含這個佔位的一段模板 `{名稱}`。
+    // In the element table but missing from TEMPLATES is a plugin bug: fall back to one piece per placeholder, so the values can at least be drawn.
+    // map closure: input a placeholder name; returns a piece whose template is just this placeholder `{name}`.
     const segments = TEMPLATES[name] ?? Object.keys(values).map(key => `{${key}}`)
     const parts = fillSegments(segments, values).map(toPart)
     return parts.length === 0 ? null : applyColor(parts, options.color, name).map(check)
@@ -208,9 +216,12 @@ export async function drawRows(
         continue
       }
       const key = `action-${rowIndex}-${itemIndex}`
-      // 排裡不是字串的項目：當成不認得的元素畫 crit 色的 `?`，並指出是哪一排哪一個。
+      // A non-string item in a row: treated as an unrecognized element and drawn as a crit-colored `?`, and the log says which row and which item.
       if (typeof item !== 'string') {
-        logOnce($, `rows.${config.surface} 第 ${rowIndex + 1} 排第 ${itemIndex + 1} 個不是元素名稱，畫成 ?`)
+        logOnce(
+          $,
+          `rows.${config.surface} row ${rowIndex + 1} item ${itemIndex + 1} is not an element name, drawn as ?`,
+        )
         items.push({ parts: [check(toPart({ text: '?', color: 'crit' }))], action: null, key })
         continue
       }
@@ -218,7 +229,7 @@ export async function drawRows(
       const options: ElementOptions = typeof raw === 'object' && raw !== null ? raw : {}
       const parts = renderElement(item, options)
       if (parts === null) continue
-      // 不認得的元素（畫成 ?名稱）不畫按鈕。
+      // Unrecognized elements (drawn as ?name) do not get a button.
       const action = item in table ? resolveAction(options, vars) : null
       items.push({ parts, action, key })
     }
@@ -229,15 +240,15 @@ export async function drawRows(
 
   return (
     <Box flexDirection="column">
-      {/* map 的閉包：輸入一個 row 與它的序號；回傳該 row 的橫向 Box（key 為 row-N）。 */}
+      {/* map closure: input a row and its index; returns that row's horizontal Box (key row-N). */}
       {rows.map((row, index) => (
         <Box key={`row-${index}`} flexDirection="row" flexWrap="wrap" gap={1}>
-          {/* flatMap 的閉包：輸入 row 裡的一項；回傳要畫的節點陣列（分隔符號、元素文字，有動作時再加按鈕）。 */}
+          {/* flatMap closure: input one item in the row; returns the array of nodes to draw (separator, element text, plus a button when there is an action). */}
           {row.flatMap(item => {
             if (item === SEPARATOR) return [<Text dimColor>|</Text>]
             const text = (
               <Text>
-                {/* map 的閉包：輸入一段；回傳帶顏色（與粗體）的 Text。 */}
+                {/* map closure: input one piece; returns a colored (and bold) Text. */}
                 {item.parts.map(part => (
                   <Text color={part.color} bold={part.bold}>
                     {part.text}
@@ -247,18 +258,17 @@ export async function drawRows(
             )
             const { action } = item
             if (action === null) return [text]
-            // 有動作：文字後面接一個按鈕，按下時（onPress）用 open 打開替換好變數的目標。
-            // onPress 閉包直接用 drawRows 收到的 $ 呼叫 $.process.run：engine 的限制是「$ 只能當參數傳給
-            // 檔案頂層宣告或 import 的函式」，閉包裡直接呼叫 $ 的方法不受影響，所以不用另外包一層函式。
-            // 輸入：無（不需要 press 的資料）；回傳：$.process.run 的 Promise（open 的執行結果）。
+            // The shared render template hands the action step to the position strategy: above/pane draw a button, below draws a link.
+            // The open closure still uses the $ received by this top-level function, satisfying the engine's call restriction.
             return [
               text,
-              <Button
-                key={item.key}
-                plain
-                label={action.button}
-                onPress={() => $.process.run(['open', action.target])}
-              />,
+              strategy.renderAction({
+                elements,
+                action,
+                key: item.key,
+                cwd: vars.current_dir ?? '',
+                open: () => $.process.run(['open', action.target]),
+              }),
             ]
           })}
         </Box>
@@ -267,21 +277,23 @@ export async function drawRows(
   )
 }
 
-// 這個介面的開關（plugin 的 userConfig `show_on_<介面>`）是否開著。
-// 輸入：register 收到的 options、介面名稱；回傳：是否開著。
+// Whether this surface's toggle (the plugin's userConfig `show_on_<surface>`) is on.
+// Input: the options received by register, surface name; returns: whether it is on.
 export function isSurfaceShown(options: PluginOptions, surface: string) {
   return options[`show_on_${surface}`] === true
 }
 
-// 提示框上方的狀態列與 VS Code 的 Pane 共用的畫法：查這個介面的開關、讀設定（預設設定合併共用設定檔）、
-// 取這個介面的排、取元素資料、畫出每個 row。
-// 輸入：$、這次 ui.render 的 e、register 收到的 options（介面開關）；
-// 回傳：tree；介面關閉、這個介面沒有排、所有 row 都空時回傳 null。
+// Drawing shared by all display positions: check the surface toggle and position, read the config (defaults merged with the shared config file),
+// get this surface's rows, get element data, and draw each row.
+// Input: $, this ui.render's e, the options received by register (surface toggles);
+// returns: the tree; null when the surface is off, has no rows, or all rows are empty.
 export async function drawStatusline($: EngineInterface, e: RenderInput, options: PluginOptions) {
   if (!isSurfaceShown(options, e.surface)) return null
+  const strategy = positionStrategy(options, e.surface)
+  if (e.component !== strategy.component) return null
   const settings = await loadSettings($)
   const rows = settings.rows[e.surface]
   if (rows === undefined) return null
   const config = { surface: e.surface, rows, elements: settings.elements }
-  return drawRows($, e, config, await loadElements($), settings.colors)
+  return drawRows($, e, config, await loadElements($), settings.colors, strategy)
 }

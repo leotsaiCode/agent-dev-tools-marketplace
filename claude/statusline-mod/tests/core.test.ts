@@ -1,9 +1,21 @@
-// 共用核心的測試：介面開關、分隔符號收合、不認得的元素、color 覆寫、設定檔壞掉、每次重繪重讀設定檔。
-// 這張 ticket 只有 model 那組元素，所以拿它們當受測元素。
+// Tests for the shared core: surface toggles, separator collapsing, unrecognized elements, color overrides, broken config files, re-reading the config file on every redraw.
+// This ticket has only the model element group, so they are used as the elements under test.
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { ALL_ON, everySurface, COLORS, SHARED_CONFIG_PATH, SURFACES, fakeEngine, mountBand, mountStatusline, rowTexts, sendEffort, textColors } from './helper'
+import {
+  ALL_ON,
+  everySurface,
+  COLORS,
+  SHARED_CONFIG_PATH,
+  SURFACES,
+  fakeEngine,
+  mountBand,
+  mountStatusline,
+  rowTexts,
+  sendEffort,
+  textColors,
+} from './helper'
 
 test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫（vscode 改用 Pane）', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, { config: everySurface([['model']]) })
@@ -14,11 +26,13 @@ test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫
   await ui.unmount()
 })
 
-// 四個介面都有一排 model 的設定。
-const MODEL_EVERYWHERE = { rows: { terminal: [['model']], desktop: [['model']], vscode: [['model']], mobile: [['model']] } }
+// A model row configured for all four surfaces.
+const MODEL_EVERYWHERE = {
+  rows: { terminal: [['model']], desktop: [['model']], vscode: [['model']], mobile: [['model']] },
+}
 
-// 在四個介面各畫一次（vscode 畫 Pane，其他畫提示框上方），讀出每個介面畫出的排。
-// 輸入：測試的 $；回傳：介面 → 每排文字。
+// Draw once on each of the four surfaces (vscode draws the Pane, the others draw above the prompt) and read the rows drawn on each surface.
+// Input: the test's $; returns: surface -> each row's text.
 async function drawnOnEverySurface($: Engine) {
   const drawn: Record<string, string[]> = {}
   for (const surface of [...SURFACES, 'mobile'] as const) {
@@ -32,16 +46,26 @@ async function drawnOnEverySurface($: Engine) {
 test('給定沒有設定介面開關，當各介面畫狀態列，則用預設值：desktop、vscode 畫，terminal、mobile 不畫', async ($, on) => {
   fakeEngine(on, { config: MODEL_EVERYWHERE })
 
-  expect(await drawnOnEverySurface($)).toEqual({ terminal: [], desktop: ['Opus 4.5'], vscode: ['Opus 4.5'], mobile: [] })
+  expect(await drawnOnEverySurface($)).toEqual({
+    terminal: [],
+    desktop: ['Opus 4.5'],
+    vscode: ['Opus 4.5'],
+    mobile: [],
+  })
 })
 
 test(
   '給定只開 terminal 與 mobile，當各介面畫狀態列，則關閉的介面不論有沒有排都不畫',
-  { options: { show_on_desktop: false, show_on_vscode: false, show_on_terminal: true, show_on_mobile: true } },
+  { options: { ...ALL_ON, show_on_desktop: false, show_on_vscode: false } },
   async ($, on) => {
     fakeEngine(on, { config: MODEL_EVERYWHERE })
 
-    expect(await drawnOnEverySurface($)).toEqual({ terminal: ['Opus 4.5'], desktop: [], vscode: [], mobile: ['Opus 4.5'] })
+    expect(await drawnOnEverySurface($)).toEqual({
+      terminal: ['Opus 4.5'],
+      desktop: [],
+      vscode: [],
+      mobile: ['Opus 4.5'],
+    })
   },
 )
 
@@ -55,30 +79,41 @@ test('給定介面開關開著但該介面沒有排，當畫狀態列，則不�
 })
 
 test('給定共用設定檔寫了舊的 surfaces 物件，當各介面畫狀態列，則不認得它、照介面開關畫', async ($, on) => {
-  fakeEngine(on, { config: { ...MODEL_EVERYWHERE, surfaces: { terminal: true, desktop: false, vscode: false, mobile: true } } })
-
-  expect(await drawnOnEverySurface($)).toEqual({ terminal: [], desktop: ['Opus 4.5'], vscode: ['Opus 4.5'], mobile: [] })
-})
-
-test('給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連續的分隔符號收掉，整排空了就不畫', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
-    config: {
-      ...everySurface([
-        ['|', 'effort', '|', 'model', '|', 'effort', '|', '|', 'model', '|'],
-        ['effort', '|', 'effort'],
-        ['|'],
-        ['model', 'model'],
-      ]),
-    },
+    config: { ...MODEL_EVERYWHERE, surfaces: { terminal: true, desktop: false, vscode: false, mobile: true } },
   })
 
-  for (const surface of SURFACES) {
-    const ui = await mountBand($, surface)
-    const expected = surface === 'vscode' ? [] : ['Opus 4.5 | Opus 4.5', 'Opus 4.5 Opus 4.5']
-    expect(await rowTexts(ui)).toEqual(expected)
-    await ui.unmount()
-  }
+  expect(await drawnOnEverySurface($)).toEqual({
+    terminal: [],
+    desktop: ['Opus 4.5'],
+    vscode: ['Opus 4.5'],
+    mobile: [],
+  })
 })
+
+test(
+  '給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連續的分隔符號收掉，整排空了就不畫',
+  { options: ALL_ON },
+  async ($, on) => {
+    fakeEngine(on, {
+      config: {
+        ...everySurface([
+          ['|', 'effort', '|', 'model', '|', 'effort', '|', '|', 'model', '|'],
+          ['effort', '|', 'effort'],
+          ['|'],
+          ['model', 'model'],
+        ]),
+      },
+    })
+
+    for (const surface of SURFACES) {
+      const ui = await mountBand($, surface)
+      const expected = surface === 'vscode' ? [] : ['Opus 4.5 | Opus 4.5', 'Opus 4.5 Opus 4.5']
+      expect(await rowTexts(ui)).toEqual(expected)
+      await ui.unmount()
+    }
+  },
+)
 
 test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?名稱', { options: ALL_ON }, async ($, on) => {
   fakeEngine(on, {
@@ -93,35 +128,39 @@ test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?
   }
 })
 
-test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、color 物件不生效', { options: ALL_ON }, async ($, on) => {
-  fakeEngine(on, {
-    config: {
-      ...everySurface([['model'], ['effort'], ['model_with_effort']]),
-      elements: {
-        model: { color: '#111111' },
-        effort: { color: { high: '#222222', low: '#999999' } },
-        model_with_effort: { color: '#333333' },
+test(
+  '給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元素（字面文字與佔位）、color 物件不生效',
+  { options: ALL_ON },
+  async ($, on) => {
+    fakeEngine(on, {
+      config: {
+        ...everySurface([['model'], ['effort'], ['model_with_effort']]),
+        elements: {
+          model: { color: '#111111' },
+          effort: { color: { high: '#222222', low: '#999999' } },
+          model_with_effort: { color: '#333333' },
+        },
       },
-    },
-  })
-  await sendEffort($, 'high')
+    })
+    await sendEffort($, 'high')
 
-  for (const surface of SURFACES) {
-    const ui = await mountStatusline($, surface)
-    expect(await textColors(ui)).toEqual([
-      ['Opus 4.5', '#111111'],
-      ['[', COLORS.label],
-      ['high', COLORS.warn],
-      [']', COLORS.label],
-      ...['Opus 4.5', ' ', '[', 'high', ']'].map(text => [text, '#333333']),
-    ])
-    await ui.unmount()
-  }
-})
+    for (const surface of SURFACES) {
+      const ui = await mountStatusline($, surface)
+      expect(await textColors(ui)).toEqual([
+        ['Opus 4.5', '#111111'],
+        ['[', COLORS.label],
+        ['high', COLORS.warn],
+        [']', COLORS.label],
+        ...['Opus 4.5', ' ', '[', 'high', ']'].map(text => [text, '#333333']),
+      ])
+      await ui.unmount()
+    }
+  },
+)
 
-// 只有花費與 session 時間有資料的用量，讓預設設定的排畫得出東西。
+// Usage with data only for cost and session time, so the default config's rows have something to draw.
 const COST_USAGE = { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } }
-// 這份用量下，預設設定在各介面畫出的排（terminal 預設關閉）。
+// The rows the default config draws on each surface with this usage (terminal is off by default).
 const DEFAULT_DRAWN = { terminal: [], desktop: ['$0.5000 Session: 0m'], vscode: ['$0.5000 Session: 0m'] }
 
 test('給定共用設定檔不存在，當各介面畫狀態列，則照預設設定畫、不寫 log', async ($, on) => {
@@ -192,7 +231,7 @@ test('給定只覆寫一個顏色，當畫狀態列，則只有那個顏色改�
   await ui.unmount()
 })
 
-// statusline-mod 段裡某個欄位型別錯：只有那個欄位退回預設，並寫一行指名欄位的 log。
+// A field of the wrong type in the statusline-mod section: only that field falls back to the default, and one log line naming the field is written.
 const WRONG_FIELDS = {
   'rows 不是物件': { rows: [['model']] },
   'rows.desktop 不是陣列': { rows: { desktop: 'model' } },
@@ -212,40 +251,53 @@ for (const [name, config] of Object.entries(WRONG_FIELDS)) {
   })
 }
 
-test('給定 model、branch、cost 的 color 寫成非字串（例如舊的 color 物件），當畫狀態列，則仍用預設顏色，每個欄位寫一行 log', { options: ALL_ON }, async ($, on) => {
-  const oldColor = { label: '#ffffff' }
-  const { logs } = fakeEngine(on, {
-    config: {
-      ...everySurface([['model', 'branch', 'cost']]),
-      elements: { model: { color: oldColor }, branch: { color: oldColor }, cost: { color: 42 } },
-    },
-    usage: COST_USAGE,
-    repo: { root: '/work/app', status: '# branch.head dev\n' },
-  })
+test(
+  '給定 model、branch、cost 的 color 寫成非字串（例如舊的 color 物件），當畫狀態列，則仍用預設顏色，每個欄位寫一行 log',
+  { options: ALL_ON },
+  async ($, on) => {
+    const oldColor = { label: '#ffffff' }
+    const { logs } = fakeEngine(on, {
+      config: {
+        ...everySurface([['model', 'branch', 'cost']]),
+        elements: { model: { color: oldColor }, branch: { color: oldColor }, cost: { color: 42 } },
+      },
+      usage: COST_USAGE,
+      repo: { root: '/work/app', status: '# branch.head dev\n' },
+    })
 
-  for (let redraw = 0; redraw < 2; redraw++) {
-    const ui = await mountBand($, 'desktop')
-    expect(await textColors(ui)).toEqual([
-      ['Opus 4.5', COLORS.model],
-      ['dev', COLORS.branch],
-      ['$', COLORS.cost],
-      ['0.5000', COLORS.cost],
-    ])
-    await ui.unmount()
-  }
-  expect(logs).toHaveLength(3)
-  expect(logs[0]).toContain('elements.model.color')
-  expect(logs[1]).toContain('elements.branch.color')
-  expect(logs[2]).toContain('elements.cost.color')
-})
+    for (let redraw = 0; redraw < 2; redraw++) {
+      const ui = await mountBand($, 'desktop')
+      expect(await textColors(ui)).toEqual([
+        ['Opus 4.5', COLORS.model],
+        ['dev', COLORS.branch],
+        ['$', COLORS.cost],
+        ['0.5000', COLORS.cost],
+      ])
+      await ui.unmount()
+    }
+    expect(logs).toHaveLength(3)
+    expect(logs[0]).toContain('elements.model.color')
+    expect(logs[1]).toContain('elements.branch.color')
+    expect(logs[2]).toContain('elements.cost.color')
+  },
+)
 
-// 巢狀欄位型別錯（或分鐘數不是正數）的設定片段：每個都該退回預設、只寫一行指名欄位的 log。
+// Config fragments with a wrongly typed nested field (or non-positive minutes): each should fall back to the default and write only one log line naming the field.
 const WRONG_NESTED: Record<string, [unknown, string]> = {
-  'cache_ttl_minutes.subscription 不是數字': [{ cache_ttl_minutes: { subscription: '60' } }, 'cache_ttl_minutes.subscription'],
+  'cache_ttl_minutes.subscription 不是數字': [
+    { cache_ttl_minutes: { subscription: '60' } },
+    'cache_ttl_minutes.subscription',
+  ],
   'cache_ttl_minutes.api_key 是 0': [{ cache_ttl_minutes: { api_key: 0 } }, 'cache_ttl_minutes.api_key'],
   'cache_warn_minutes 是負數': [{ cache_warn_minutes: -1 }, 'cache_warn_minutes'],
-  'statusColors 不是物件': [{ elements: { file_changes: { statusColors: '#ffffff' } } }, 'elements.file_changes.statusColors'],
-  'statusColors 的值不是字串': [{ elements: { file_changes: { statusColors: { staged: 1 } } } }, 'elements.file_changes.statusColors.staged'],
+  'statusColors 不是物件': [
+    { elements: { file_changes: { statusColors: '#ffffff' } } },
+    'elements.file_changes.statusColors',
+  ],
+  'statusColors 的值不是字串': [
+    { elements: { file_changes: { statusColors: { staged: 1 } } } },
+    'elements.file_changes.statusColors.staged',
+  ],
   'elements.<名稱> 不是物件': [{ elements: { model: '#ffffff' } }, 'elements.model'],
 }
 
@@ -255,7 +307,7 @@ for (const [name, [config, field]] of Object.entries(WRONG_NESTED)) {
       config: { rows: { desktop: [['model', 'file_changes', 'cache_countdown']] }, ...(config as object) },
       repo: { root: '/work/app', status: '# branch.head dev\n1 M. N... 100644 100644 100644 aaa bbb a.txt\n' },
     })
-    // 時間停在 0，請求也在 0 送出：API key（沒有 rate limit）的預設快取壽命 5 分鐘、提醒門檻 5 分鐘 → warn 色。
+    // Time is frozen at 0 and the request is also sent at 0: with an API key (no rate limit) the default cache lifetime is 5 minutes and the reminder threshold is 5 minutes -> warn color.
     await sendEffort($, 'high')
 
     for (let redraw = 0; redraw < 2; redraw++) {
@@ -293,7 +345,7 @@ test('給定舊格式的 <介面>_rows，當畫狀態列，則不再讀取、照
   const ui = await mountBand($, 'desktop')
   expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN.desktop)
   await ui.unmount()
-  // filter 的閉包：輸入路徑；回傳它是不是舊版 plugin 目錄的 statusline.json 或 colors.json。
+  // Filter closure: input a path; returns whether it is statusline.json or colors.json in the old plugin directory.
   expect(reads.filter(path => /\/(statusline|colors)\.json$/.test(path))).toEqual([])
 })
 
@@ -303,12 +355,15 @@ test('給定排裡有不是字串的項目，當畫狀態列，則畫成 crit �
   for (let redraw = 0; redraw < 2; redraw++) {
     const ui = await mountBand($, 'desktop')
     expect(await rowTexts(ui)).toEqual(['Opus 4.5', 'Opus 4.5 ? ?'])
-    expect((await textColors(ui)).slice(-2)).toEqual([['?', COLORS.crit], ['?', COLORS.crit]])
+    expect((await textColors(ui)).slice(-2)).toEqual([
+      ['?', COLORS.crit],
+      ['?', COLORS.crit],
+    ])
     await ui.unmount()
   }
   expect(logs).toHaveLength(2)
-  expect(logs[0]).toMatch(/rows\.desktop.*第 2 排第 2 個/)
-  expect(logs[1]).toMatch(/rows\.desktop.*第 2 排第 3 個/)
+  expect(logs[0]).toMatch(/rows\.desktop.*row 2 item 2/)
+  expect(logs[1]).toMatch(/rows\.desktop.*row 2 item 3/)
 })
 
 test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新讀設定檔並畫出新內容', { options: ALL_ON }, async ($, on) => {

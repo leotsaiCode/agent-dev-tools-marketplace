@@ -68,7 +68,9 @@ export const register: Register = (on) => {
     // the check and the claim, so two waiting calls can't both get through.
     while (held !== null) {
       if (next.signal.aborted) {
-        return { deny: "Blast Radius held this command and did not run it: the turn was interrupted. Do not retry it unless the user asks you to." };
+        return {
+          deny: "Blast Radius held this command and did not run it: the turn was interrupted. Do not retry it unless the user asks you to.",
+        };
       }
       await $.process.run(["sleep", POLL_SECONDS], { timeoutMs: 5000 });
     }
@@ -275,13 +277,20 @@ async function measureRm($: Engine, risk: RmRisk, cwd: string): Promise<Report> 
   if (risk.targets.length === 0) {
     return { summary: "rm with no paths", lines: [], note: "No paths to expand." };
   }
-  const run = await $.process.run(["bash", "-c", RM_SCRIPT, "blast-radius", ...risk.targets], { cwd, timeoutMs: 15000 });
+  const run = await $.process.run(["bash", "-c", RM_SCRIPT, "blast-radius", ...risk.targets], {
+    cwd,
+    timeoutMs: 15000,
+  });
   const [head, ...names] = run.stdout.split("\n").filter((l) => l !== "");
   const [files = 0, bytes = 0, found = 0] = (head ?? "0 0 0").split(" ").map(Number);
   const paths = risk.targets.join(" ");
 
   if (!found) {
-    return { summary: `delete nothing: no file matches ${paths}`, lines: [], note: "The paths don't exist, so rm has nothing to remove." };
+    return {
+      summary: `delete nothing: no file matches ${paths}`,
+      lines: [],
+      note: "The paths don't exist, so rm has nothing to remove.",
+    };
   }
   if (!files) {
     return {
@@ -309,9 +318,10 @@ async function measureGitClean($: Engine, risk: GitRisk, cwd: string): Promise<R
     .filter((l) => l.startsWith("Would remove "))
     .map((l) => l.slice("Would remove ".length));
   return {
-    summary: gone.length === 0
-      ? "remove nothing: no untracked files match"
-      : `remove ${gone.length} untracked ${plural(gone.length, "path", "paths")}`,
+    summary:
+      gone.length === 0
+        ? "remove nothing: no untracked files match"
+        : `remove ${gone.length} untracked ${plural(gone.length, "path", "paths")}`,
     ...listed(gone),
     note: "From git clean -n. Untracked files are not in git, so they can't be recovered.",
   };
@@ -356,9 +366,10 @@ async function measureDiscardedChanges($: Engine, risk: GitRisk, cwd: string): P
   const stat = await $.process.run(["git", "diff", "--shortstat", isReset ? "HEAD" : "--"], { cwd, timeoutMs: 15000 });
   const shortstat = stat.stdout.trim();
   return {
-    summary: lost.length === 0
-      ? "discard nothing: no uncommitted changes"
-      : `discard uncommitted changes in ${lost.length} ${plural(lost.length, "file", "files")}`,
+    summary:
+      lost.length === 0
+        ? "discard nothing: no uncommitted changes"
+        : `discard uncommitted changes in ${lost.length} ${plural(lost.length, "file", "files")}`,
     ...listed(lost.map((l) => `${l.slice(0, 2)} ${l.slice(3)}`)),
     note: shortstat !== "" ? `${shortstat}. Uncommitted changes can't be recovered.` : "From git status --porcelain.",
   };
@@ -382,14 +393,22 @@ async function measurePush($: Engine, risk: GitRisk, cwd: string): Promise<Repor
   const ref = `${remote}/${branch}`;
   const known = await $.process.run(["git", "rev-parse", "--verify", "--quiet", ref], { cwd, timeoutMs: 10000 });
   if (known.exitCode !== 0) {
-    return { summary: `force-push to ${ref}`, lines: [], note: `No local copy of ${ref}, so I can't tell which commits the push would drop. Run git fetch first.` };
+    return {
+      summary: `force-push to ${ref}`,
+      lines: [],
+      note: `No local copy of ${ref}, so I can't tell which commits the push would drop. Run git fetch first.`,
+    };
   }
-  const log = await $.process.run(["git", "log", "--oneline", "--no-decorate", `${source}..${ref}`], { cwd, timeoutMs: 15000 });
+  const log = await $.process.run(["git", "log", "--oneline", "--no-decorate", `${source}..${ref}`], {
+    cwd,
+    timeoutMs: 15000,
+  });
   const dropped = log.stdout.split("\n").filter((l) => l !== "");
   return {
-    summary: dropped.length === 0
-      ? `force-push to ${ref}: drops no commits`
-      : `force-push to ${ref}: drops ${dropped.length} ${plural(dropped.length, "commit", "commits")}`,
+    summary:
+      dropped.length === 0
+        ? `force-push to ${ref}: drops no commits`
+        : `force-push to ${ref}: drops ${dropped.length} ${plural(dropped.length, "commit", "commits")}`,
     ...listed(dropped),
     note: `Commits on ${ref} that ${source} doesn't have, as of the last fetch.`,
   };
@@ -402,16 +421,28 @@ type MigrationLister = {
 };
 
 const MIGRATION_LISTERS: Partial<Record<MigrationTool, MigrationLister>> = {
-  django: { argv: ["python3", "manage.py", "showmigrations", "--plan"], isPending: (l) => l.startsWith("[ ]"), strip: (l) => l.slice(4) },
+  django: {
+    argv: ["python3", "manage.py", "showmigrations", "--plan"],
+    isPending: (l) => l.startsWith("[ ]"),
+    strip: (l) => l.slice(4),
+  },
   alembic: { argv: ["alembic", "history", "-r", "current:head"], isPending: (l) => l.includes("->"), strip: (l) => l },
   rails: { argv: ["bin/rails", "db:migrate:status"], isPending: (l) => /^\s*down\b/.test(l), strip: (l) => l.trim() },
-  prisma: { argv: ["npx", "--no-install", "prisma", "migrate", "status"], isPending: (l) => /^\s{2}\S/.test(l), strip: (l) => l.trim() },
+  prisma: {
+    argv: ["npx", "--no-install", "prisma", "migrate", "status"],
+    isPending: (l) => /^\s{2}\S/.test(l),
+    strip: (l) => l.trim(),
+  },
 };
 
 async function measureMigrations($: Engine, risk: MigrateRisk, cwd: string): Promise<Report> {
   const lister = MIGRATION_LISTERS[risk.tool];
   if (lister === undefined) {
-    return { summary: "run migrations", lines: [], note: "I can't list the pending migrations for this tool, so the list is not shown." };
+    return {
+      summary: "run migrations",
+      lines: [],
+      note: "I can't list the pending migrations for this tool, so the list is not shown.",
+    };
   }
   const listCommand = lister.argv.join(" ");
   let run: { exitCode: number; stdout: string };
@@ -421,13 +452,18 @@ async function measureMigrations($: Engine, risk: MigrateRisk, cwd: string): Pro
     run = { exitCode: -1, stdout: "" };
   }
   if (run.exitCode !== 0) {
-    return { summary: `run ${risk.label}`, lines: [], note: `Couldn't list pending migrations (${listCommand} failed).` };
+    return {
+      summary: `run ${risk.label}`,
+      lines: [],
+      note: `Couldn't list pending migrations (${listCommand} failed).`,
+    };
   }
   const pending = run.stdout.split("\n").filter(lister.isPending).map(lister.strip);
   return {
-    summary: pending.length === 0
-      ? `run ${risk.label}: nothing pending`
-      : `apply ${pending.length} pending ${plural(pending.length, "migration", "migrations")}`,
+    summary:
+      pending.length === 0
+        ? `run ${risk.label}: nothing pending`
+        : `apply ${pending.length} pending ${plural(pending.length, "migration", "migrations")}`,
     ...listed(pending),
     note: `From ${listCommand}.`,
   };

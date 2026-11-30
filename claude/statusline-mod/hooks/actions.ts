@@ -1,19 +1,19 @@
-// 元素的動作：決定一個元素要不要在文字後面畫按鈕、按下去要 `open` 什麼（按下時的 `open` 寫在 core.tsx 的 onPress）。
-// elements.<名稱>.action: true 打開按鈕；目標寫在 url（開網址，按鈕 `↗`）或 folder（Finder 開目錄，按鈕 `📁`），兩者都有時以 url 為準。
-// 哪些元素預設開著、目標是什麼都寫在 defaults.ts。目標可以用 {current_dir}、{repo_root}、{remote_url}、{branch} 變數。
+// Element actions: decide whether an element draws a button after its text, and what pressing it `open`s (the `open` on press is in core.tsx's onPress).
+// elements.<name>.action: true enables the button; the target goes in url (opens a URL, button `↗`) or folder (opens a directory in Finder, button `📁`); url wins when both are set.
+// Which elements are on by default and what their targets are is written in defaults.ts. Targets can use the variables {current_dir}, {repo_root}, {remote_url}, {branch}.
 import type { EngineInterface } from 'claude-code'
 
 import type { ElementOptions } from './core'
 import { readGitInfo } from './elements/git'
 
-// 動作變數：變數名稱 → 目前的值（取不到時是空字串）。
+// Action variables: variable name -> current value (an empty string when unavailable).
 export type ActionVars = Record<string, string>
 
-// 算好的動作。target：變數替換後要 `open` 的目標；button：按鈕字元。
-export type Action = { target: string; button: string }
+// A computed action. target: the target to `open` after variable substitution; button: the button character.
+export type Action = { target: string; button: string; kind: 'url' | 'folder' }
 
-// 取得四個動作變數的目前值。git 資訊用 git 元素的快取，不會多跑 git。
-// 輸入：$；回傳：變數表；不在 repo 或沒有 origin 時，對應的變數是空字串。
+// Get the current values of the four action variables. Git info uses the git element's cache, so no extra git runs.
+// Input: $; returns: the variable table; outside a repo or without an origin, the corresponding variable is an empty string.
 export async function loadActionVars($: EngineInterface): Promise<ActionVars> {
   const git = await readGitInfo($)
   return {
@@ -24,9 +24,9 @@ export async function loadActionVars($: EngineInterface): Promise<ActionVars> {
   }
 }
 
-// 算出一個元素的動作：action 是 true 且有 url（優先）或 folder 時才有，再替換變數。
-// 用到的變數有任何一個是空的（例如沒有 origin 卻用了 {remote_url}），或替換後目標是空的，就當作沒有動作。
-// 輸入：元素設定（已合併預設設定）、變數表；回傳：Action，沒有動作時 null。
+// Compute one element's action: it exists only when action is true and there is a url (preferred) or folder; then substitute variables.
+// If any variable used is empty (e.g. {remote_url} is used but there is no origin), or the target is empty after substitution, treat it as no action.
+// Input: element config (already merged with defaults), variable table; returns: an Action, or null when there is no action.
 export function resolveAction(config: ElementOptions, vars: ActionVars): Action | null {
   if (config.action !== true) return null
   const isUrl = typeof config.url === 'string'
@@ -34,7 +34,7 @@ export function resolveAction(config: ElementOptions, vars: ActionVars): Action 
   if (typeof raw !== 'string') return null
 
   let isMissing = false
-  // replace 的閉包：輸入整個 `{名稱}` 與名稱；回傳變數值，不認得的變數原樣回傳，值是空字串時記下 isMissing。
+  // replace closure: input the whole `{name}` and the name; returns the variable value, returns unrecognized variables unchanged, and records isMissing when the value is an empty string.
   const target = raw
     .replace(/\{(\w+)\}/g, (whole, key: string) => {
       const value = vars[key]
@@ -44,5 +44,5 @@ export function resolveAction(config: ElementOptions, vars: ActionVars): Action 
     })
     .trim()
   if (isMissing || target === '') return null
-  return { target, button: isUrl ? '↗' : '📁' }
+  return { target, button: isUrl ? '↗' : '📁', kind: isUrl ? 'url' : 'folder' }
 }

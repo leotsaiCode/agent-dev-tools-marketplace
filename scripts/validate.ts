@@ -179,7 +179,12 @@ function runCheck(argv: string[], label: string): void {
   }
   fail(label);
   const output = `${run.stdout.toString()}${run.stderr.toString()}`.trim().split("\n");
-  console.log(output.slice(-30).map((line) => `       ${line}`).join("\n"));
+  console.log(
+    output
+      .slice(-30)
+      .map((line) => `       ${line}`)
+      .join("\n"),
+  );
 }
 
 if (Bun.which("claude") === null) {
@@ -195,7 +200,9 @@ if (Bun.which("claude") === null) {
     // none: skip tsc there instead of failing on missing 'claude-code' types.
     if (existsSync(join(dir, "tsconfig.json"))) {
       if (!existsSync(join(dir, ".claude-plugin", "types", "claude-code", "index.d.ts"))) {
-        console.log(`\x1b[33mskip\x1b[0m tsc (strict) ${rel(dir)}: no .claude-plugin/types/ (load the mod once with \`claude --plugin-dir ${rel(dir)}\`)`);
+        console.log(
+          `\x1b[33mskip\x1b[0m tsc (strict) ${rel(dir)}: no .claude-plugin/types/ (load the mod once with \`claude --plugin-dir ${rel(dir)}\`)`,
+        );
       } else {
         runCheck(["bunx", "-p", `typescript@${TYPESCRIPT_VERSION}`, "tsc", "-p", dir], `tsc (strict) ${rel(dir)}`);
       }
@@ -214,5 +221,7 @@ if (existsSync(join(ROOT, "tsconfig.json"))) {
 }
 
 console.log();
-console.log(failed ? "\x1b[31mSome checks failed. Fix them before you push.\x1b[0m" : "\x1b[32mAll checks passed.\x1b[0m");
+console.log(
+  failed ? "\x1b[31mSome checks failed. Fix them before you push.\x1b[0m" : "\x1b[32mAll checks passed.\x1b[0m",
+);
 process.exit(failed ? 1 : 0);
