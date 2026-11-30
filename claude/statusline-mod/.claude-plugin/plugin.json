@@ -1,6 +1,6 @@
 {
   "name": "statusline-mod",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Mod statusline: draws rows of elements (model, effort, git, usage, cache countdown) above the prompt on desktop and terminal, and in a Pane on VS Code, as laid out in ~/.claude/agent-dev-tools.json over the bundled defaults.",
   "author": {
     "name": "leotsaiCode"
