@@ -4,6 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage, On, SessionRateLimit, TurnCompleteInput } from 'claude-code'
 
 import type { ElementTable, Value, Values } from '../core'
+import { loadSettings, logOnce } from '../config'
 
 // 上一輪（主對話）結束時的 token 用量；存在 $.state，寫入後讀它的畫面會自動重繪。
 const lastTurn = atom({ plugin: 'statusline-mod', key: 'lastTurn' } as const, null)
@@ -36,23 +37,51 @@ function formatElapsed(ms: number) {
   return hours > 0 ? `${hours}h${minutes % 60}m` : `${minutes % 60}m`
 }
 
+// 門檻：warn、crit 兩個切點（百分比）。
+type Thresholds = { warn: number; crit: number }
+// 用量類（越高越糟）與快取命中率（越低越糟）的預設切點。
+const USAGE_THRESHOLDS: Thresholds = { warn: 60, crit: 80 }
+const HIT_RATE_THRESHOLDS: Thresholds = { warn: 80, crit: 60 }
+
+// 讀 elements.<名稱>.thresholds；沒寫的切點用預設，寫了但不是數字的切點用預設並寫一行 log。
+// 輸入：$、設定的 elements、元素名稱、預設切點；回傳：切點。
+function readThresholds($: EngineInterface, elements: Record<string, unknown>, name: string, fallback: Thresholds) {
+  const options = elements[name]
+  const raw = typeof options === 'object' && options !== null ? (options as { thresholds?: unknown }).thresholds : undefined
+  if (raw === undefined) return fallback
+  if (typeof raw !== 'object' || raw === null) {
+    logOnce($, `elements.${name}.thresholds 不是物件，改用預設值`)
+    return fallback
+  }
+  const out = { ...fallback }
+  for (const key of ['warn', 'crit'] as const) {
+    const value = (raw as Record<string, unknown>)[key]
+    if (value === undefined) continue
+    if (typeof value === 'number') out[key] = value
+    else logOnce($, `elements.${name}.thresholds.${key} 不是數字，改用預設值 ${fallback[key]}`)
+  }
+  return out
+}
+
 // rate limit 視窗的佔位：{percent}（依門檻變色）與 {reset}（重置倒數，label 色）。
 // 規則同經典狀態列：沒有重置時間時 {reset} 是 null（模板裡那一段不畫），已經過了重置時間寫 `now`。
-// 輸入：該視窗的資料（沒有就是 undefined）、現在時間（毫秒）；回傳：佔位值，沒資料回傳 null（元素隱藏）。
-function rateLimitValues(limit: SessionRateLimit | undefined, now: number): Values | null {
+// 輸入：該視窗的資料（沒有就是 undefined）、現在時間（毫秒）、門檻；回傳：佔位值，沒資料回傳 null（元素隱藏）。
+function rateLimitValues(limit: SessionRateLimit | undefined, now: number, thresholds: Thresholds): Values | null {
   if (limit === undefined) return null
   const left = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt) - now
   const reset = left === undefined ? null : labelValue(left <= 0 ? 'now' : formatSpan(left))
-  return { percent: thresholdValue(limit.percentUsed), reset }
+  return { percent: thresholdValue(limit.percentUsed, thresholds, true), reset }
 }
 
-// 百分比的佔位值（不含 `%`，`%` 寫在模板裡）並依門檻挑色，規則同經典狀態列的 usage_color：
-// < 60 ok、60–80 warn、>= 80 crit。
-// 輸入：0–100 的百分比；回傳：值（例如 `42`），color 是 ok/warn/crit，color 物件用同名 key 覆寫。
-function thresholdValue(percent: number): Value {
+// 百分比的佔位值（不含 `%`，`%` 寫在模板裡）並依門檻挑色。方向由元素決定、不可設定：
+// 越高越糟時 ≥ crit 為 crit、≥ warn 為 warn；越低越糟時 ≤ crit 為 crit、≤ warn 為 warn；其餘 ok。
+// 輸入：0–100 的百分比、門檻、是否越高越糟；回傳：值（例如 `42`），color 是 ok/warn/crit，color 物件用同名 key 覆寫。
+function thresholdValue(percent: number, { warn, crit }: Thresholds, isHigherWorse: boolean): Value {
   const text = percent.toFixed(0)
-  if (percent >= 80) return { text, color: 'crit' }
-  if (percent >= 60) return { text, color: 'warn' }
+  // 這個百分比是否已到某個切點。輸入：切點；回傳：是否到了。
+  const reached = (cut: number) => (isHigherWorse ? percent >= cut : percent <= cut)
+  if (reached(crit)) return { text, color: 'crit' }
+  if (reached(warn)) return { text, color: 'warn' }
   return { text, color: 'ok' }
 }
 
@@ -62,18 +91,13 @@ function labelValue(text: string): Value {
   return { text, color: 'label' }
 }
 
-// 快取命中率的佔位值並依反向門檻挑色（越高越好，同經典狀態列）：>= 80 ok、60–80 warn、< 60 crit。
-// 公式：cache_read / (input + cache_creation + cache_read)。
-// 輸入：上一輪 usage（沒有就是 null）；回傳：值（例如 `85`），分母是 0 或還沒有上一輪時 null（模板裡那一段不畫）。
-function hitRateValue(turn: ModelUsage | null): Value | null {
+// 快取命中率的佔位 {percent}，依越低越糟的門檻挑色。公式：cache_read / (input + cache_creation + cache_read)。
+// 輸入：上一輪 usage（沒有就是 null）、門檻；回傳：佔位值，分母是 0 或還沒有上一輪時 null（元素隱藏）。
+function hitRateValues(turn: ModelUsage | null, thresholds: Thresholds): Values | null {
   if (turn === null) return null
   const total = turn.input_tokens + turn.cache_creation_input_tokens + turn.cache_read_input_tokens
   if (total === 0) return null
-  const percent = (turn.cache_read_input_tokens / total) * 100
-  const text = percent.toFixed(0)
-  if (percent >= 80) return { text, color: 'ok' }
-  if (percent >= 60) return { text, color: 'warn' }
-  return { text, color: 'crit' }
+  return { percent: thresholdValue((turn.cache_read_input_tokens / total) * 100, thresholds, false) }
 }
 
 // 上一輪某一種 token 數的佔位 {tokens}；還沒有任何一輪結束時回傳 null（元素隱藏）。
@@ -113,10 +137,19 @@ export async function loadUsageElements($: EngineInterface): Promise<ElementTabl
   // 輸入：kind；回傳：該視窗的資料，沒有就是 undefined。內層 find 的閉包：輸入一個視窗，回傳 kind 是否相符。
   const limitOf = (kind: string) => usage.rateLimits.find(limit => limit.kind === kind)
   const turn = await read($, lastTurn)
+  const { elements } = await loadSettings($)
+  // 某元素的門檻。輸入：元素名稱、預設切點；回傳：切點（readThresholds 要 $，所以不能放進元素函式裡）。
+  const thresholdsOf = (name: string, fallback: Thresholds) => readThresholds($, elements, name, fallback)
+  const usageThresholds = {
+    context: thresholdsOf('context_used_percentage', USAGE_THRESHOLDS),
+    fiveHour: thresholdsOf('five_hour', USAGE_THRESHOLDS),
+    sevenDay: thresholdsOf('seven_day', USAGE_THRESHOLDS),
+  }
+  const hitRateThresholds = thresholdsOf('cache_hit_rate', HIT_RATE_THRESHOLDS)
 
   return {
     // context 使用百分比。輸入：無；回傳：{percent}（門檻色），context 還沒有讀數時 null（隱藏）。
-    context_used_percentage: () => (percent === undefined ? null : { percent: thresholdValue(percent) }),
+    context_used_percentage: () => (percent === undefined ? null : { percent: thresholdValue(percent, usageThresholds.context, true) }),
     // context 的輸入 token 數。輸入：無；回傳：{tokens}（label 色，例如 `4.5k`），還沒有讀數時 null（隱藏）。
     // 接在 context_used_percentage 後面就是經典狀態列的寫法。
     context_tokens: () => (tokens === undefined ? null : { tokens: labelValue(formatTokens(tokens)) }),
@@ -124,18 +157,16 @@ export async function loadUsageElements($: EngineInterface): Promise<ElementTabl
     cost: () => (cost === undefined ? null : { usd: { text: cost.usd.toFixed(4), color: 'cost' } }),
     // rate limit 的 5 小時與 7 天視窗。輸入：無；回傳：{percent}、{reset}（見 rateLimitValues），
     // 沒有該視窗的資料（例如不是訂閱帳號）時 null（隱藏）。
-    five_hour: () => rateLimitValues(limitOf('five_hour'), now),
-    seven_day: () => rateLimitValues(limitOf('seven_day'), now),
+    five_hour: () => rateLimitValues(limitOf('five_hour'), now, usageThresholds.fiveHour),
+    seven_day: () => rateLimitValues(limitOf('seven_day'), now, usageThresholds.sevenDay),
     // session 經過的時間。輸入：無；回傳：{duration}（label 色，例如 `1h5m`），一律有值。
     session_duration: () => ({ duration: labelValue(formatElapsed(now - usage.startedAt)) }),
     // 上一輪的 token：未快取的輸入、從快取讀的輸入、輸出。
     // 輸入：無；回傳：{tokens}（label 色），還沒有任何一輪結束時 null（隱藏）。
     input_tokens: () => turnTokensValues(turn?.input_tokens),
-    // cache_read_tokens 另有 {hit_rate}（快取命中率，見 hitRateValue）。
-    cache_read_tokens: () => {
-      const values = turnTokensValues(turn?.cache_read_input_tokens)
-      return values === null ? null : { ...values, hit_rate: hitRateValue(turn) }
-    },
+    cache_read_tokens: () => turnTokensValues(turn?.cache_read_input_tokens),
     output_tokens: () => turnTokensValues(turn?.output_tokens),
+    // 上一輪的快取命中率。輸入：無；回傳：{percent}（門檻色，越低越糟），還沒有上一輪或分母是 0 時 null（隱藏）。
+    cache_hit_rate: () => hitRateValues(turn, hitRateThresholds),
   }
 }
