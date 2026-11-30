@@ -1,11 +1,12 @@
 // 快取倒數這組元素：cache_countdown（主對話的 prompt cache 還剩多久到期）。
 // 從主對話最後一次送出模型請求（turn.step）的時間起算，子 agent 的請求不算；
-// 快取壽命依帳號種類（有 rate limit 資料就是訂閱）取 statusline.json 的 cache_ttl_minutes。
-// 文字格式寫在 statusline.json 的 formats，顏色取自 colors.json，規則同經典狀態列（claude/statusline/）。
+// 快取壽命依帳號種類（有 rate limit 資料就是訂閱）取設定的 cache_ttl_minutes。
+// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則同經典狀態列（claude/statusline/）。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnCompleteInput, TurnStepInput } from 'claude-code'
 
 import type { ElementTable, Value } from '../core'
+import { loadSettings } from '../config'
 import { baseName, readGitInfo } from './git'
 
 // 主對話最後一次送出模型請求的時間（$.clock.now() 的毫秒）；存在 $.state，寫入後讀它的畫面會自動重繪。
@@ -21,7 +22,7 @@ let isTimerStarted = false
 let isTurnRunning = false
 // 已經通知過的那次請求時間；同一次請求只通知一次，下一次請求的時間不同就自然重來。
 let notifiedFor: number | null = null
-// 設定檔沒寫（或寫錯）時用的預設值，同 statusline.json 裡寫好的值。
+// 設定寫成非正數時用的預設值，同 defaults.json 裡寫好的值。
 const DEFAULT_TTL_MINUTES = { subscription: 60, api_key: 5 }
 const DEFAULT_WARN_MINUTES = 5
 
@@ -31,23 +32,15 @@ function minutesOr(value: unknown, fallback: number) {
   return typeof value === 'number' && value > 0 ? value : fallback
 }
 
-// 讀設定檔的快取壽命與提醒門檻（直接讀檔，不經 core 的 readConfig，以免 core ↔ elements 互相 import）。
-// 輸入：$；回傳：{ subscription, apiKey, warn }（分鐘），讀不到或沒寫時是預設值。
+// 讀設定的快取壽命與提醒門檻（預設設定合併共用設定檔）。
+// 輸入：$；回傳：{ subscription, apiKey, warn }（分鐘），寫成非正數時是預設值。
 export async function readCacheSettings($: EngineInterface) {
-  let file: Record<string, unknown> = {}
-  try {
-    const raw: unknown = JSON.parse(await $.fs.read(`${$.plugin.root}/statusline.json`))
-    if (typeof raw === 'object' && raw !== null) file = raw as Record<string, unknown>
-  } catch {
-    // 設定檔壞掉時 core 會寫 log，這裡只用預設值。
-  }
-  const ttl = typeof file.cache_ttl_minutes === 'object' && file.cache_ttl_minutes !== null
-    ? (file.cache_ttl_minutes as Record<string, unknown>)
-    : {}
+  const settings = await loadSettings($)
+  const ttl = settings.cache_ttl_minutes
   return {
     subscription: minutesOr(ttl.subscription, DEFAULT_TTL_MINUTES.subscription),
     apiKey: minutesOr(ttl.api_key, DEFAULT_TTL_MINUTES.api_key),
-    warn: minutesOr(file.cache_warn_minutes, DEFAULT_WARN_MINUTES),
+    warn: minutesOr(settings.cache_warn_minutes, DEFAULT_WARN_MINUTES),
   }
 }
 

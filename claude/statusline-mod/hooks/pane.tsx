@@ -1,15 +1,16 @@
 // VS Code 的 Mod 狀態列：VS Code 不畫提示框上方的狀態列，所以改在一個 Pane 裡畫同一棵 tree。
-// vscode 接上時（session 開始時已接上，或之後才 attach），設定檔 surfaces.vscode 為 true 就自動打開；
+// vscode 接上時（session 開始時已接上，或之後才 attach），設定的 surfaces.vscode 為 true 就自動打開；
 // 使用者自己關掉之後，這個 session 不再自動打開。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { drawStatusline, readConfig } from './core'
+import { loadSettings } from './config'
+import { drawStatusline } from './core'
 
 // Pane 的 id 與標題。
 const PANE_ID = 'statusline'
 const PANE_TITLE = 'Statusline'
-// Pane 沒有狀態列可畫時（非 vscode 介面、開關關閉、設定檔壞掉、所有 row 都空）顯示的說明。
+// Pane 沒有狀態列可畫時（非 vscode 介面、開關關閉、沒有排、所有 row 都空）顯示的說明。
 const EMPTY_HINT = 'Mod 狀態列沒有內容（Pane 只在 VS Code 畫狀態列）'
 
 // 使用者是否在這個 session 自己關掉過 Pane；存在 $.state（session 內有效，reload 也保留）。
@@ -18,12 +19,12 @@ const paneClosedByPerson = atom(
   false,
 )
 
-// 使用者沒關掉過、而且設定檔 surfaces.vscode 為 true 時，打開 Pane。
+// 使用者沒關掉過、而且設定的 surfaces.vscode 為 true 時，打開 Pane。
 // 輸入：$；回傳：無（等 $.ui.open 完成）。
 async function openPaneIfEnabled($: EngineInterface) {
   if (await read($, paneClosedByPerson)) return
-  const config = await readConfig($)
-  if (config?.surfaces.vscode !== true) return
+  const settings = await loadSettings($)
+  if (settings.surfaces.vscode !== true) return
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
 }
 

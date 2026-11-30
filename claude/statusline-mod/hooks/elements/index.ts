@@ -1,8 +1,8 @@
 // 所有元素組的集合點：元素表（設定檔裡的元素名稱 → 實作）與各組的 hook，register.tsx 只透過這裡接觸元素。
 //
 // 新增一組元素要動的地方：
-// 1. elements/ 底下加一個檔案，匯出 loadXxxElements($)（先取好資料，回傳「名稱 → 回傳佔位值的函式」的表；佔位值只帶 colors.json 的 key），
-//    並在 statusline.json 的 formats 加上預設模板；
+// 1. elements/ 底下加一個檔案，匯出 loadXxxElements($)（先取好資料，回傳「名稱 → 回傳佔位值的函式」的表；佔位值只帶 設定 colors 的 key），
+//    並在 defaults.json 的 formats 加上預設模板；
 //    要跟著 engine 事件更新資料時，再匯出 trackXxx(on) 或給下面共用 hook 呼叫的函式。
 // 2. 本檔：loadElements 加一行展開 loadXxxElements；有 trackXxx 就在 trackElements 加一行；
 //    要在 turn.step、turn.complete 或 session.start 做事，把呼叫加進下面唯一的那個 hook／startElements，

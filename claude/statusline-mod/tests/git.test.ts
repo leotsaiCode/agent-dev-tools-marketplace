@@ -62,13 +62,8 @@ test('給定部分檔案狀態數量為 0，當畫 file_changes，則不畫數�
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([
-        [
-          'branch',
-          '|',
-          { type: 'file_changes', color: { staged: '#111111', untracked: '#333333' } },
-        ],
-      ]),
+      ...everySurface([['branch', '|', 'file_changes']]),
+      elements: { file_changes: { color: { staged: '#111111', untracked: '#333333' } } },
     },
     repo: {
       root: '/work/app',
@@ -105,7 +100,11 @@ test('給定沒有變更且是 detached HEAD，當畫狀態列，則 file_change
 
 test('給定 HTTPS remote，當畫 remote_repo_name 與 repo_name，則去掉 .git 後取 owner/repo、repo_name 是 toplevel 目錄名稱', async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['repo_name', '|', { type: 'remote_repo_name', format: '{remote}' }]]) },
+    config: {
+      surfaces: ALL_ON,
+      ...everySurface([['repo_name', '|', 'remote_repo_name']]),
+      elements: { remote_repo_name: { format: '{remote}' } },
+    },
     repo: {
       root: '/work/local-name',
       remote: 'https://gitlab.com/team/project.git',
@@ -119,24 +118,30 @@ test('給定 HTTPS remote，當畫 remote_repo_name 與 repo_name，則去掉 .g
 })
 
 test('給定模板拆開用 {owner}、{remote_repo}，當畫 remote_repo_name，則各自顯示，模板只寫 {remote_repo} 時不顯示 owner', async ($, on) => {
-  fakeEngine(on, {
-    config: {
-      surfaces: ALL_ON,
-      ...everySurface([
-        [{ type: 'remote_repo_name', format: '{owner}/{remote_repo}' }],
-        [{ type: 'remote_repo_name', format: '{remote_repo}' }],
-      ]),
-    },
+  // 每個元素只能有一份設定，所以兩種模板逐一換上重畫。
+  const withFormat = (format: string) => ({
+    surfaces: ALL_ON,
+    ...everySurface([['remote_repo_name']]),
+    elements: { remote_repo_name: { format } },
+  })
+  const options = {
+    config: withFormat('{owner}/{remote_repo}'),
     repo: {
       root: '/work/my-dotfiles',
       remote: 'git@github.com:leotsaiCode/my-dotfiles.git',
       status: '# branch.head main\n',
     },
-  })
+  }
+  fakeEngine(on, options)
 
-  const ui = await mountBand($, 'desktop')
-  expect(await rowTexts(ui)).toEqual(['leotsaiCode/my-dotfiles ↗', 'my-dotfiles ↗'])
-  await ui.unmount()
+  const owner = await mountBand($, 'desktop')
+  expect(await rowTexts(owner)).toEqual(['leotsaiCode/my-dotfiles ↗'])
+  await owner.unmount()
+
+  options.config = withFormat('{remote_repo}')
+  const repoOnly = await mountBand($, 'desktop')
+  expect(await rowTexts(repoOnly)).toEqual(['my-dotfiles ↗'])
+  await repoOnly.unmount()
 })
 
 test('給定 repo 沒有 origin，當畫 remote_repo_name，則隱藏', async ($, on) => {
@@ -222,7 +227,11 @@ test('給定不在 repo，當畫狀態列，則 git 元素隱藏、分隔符號�
 
 test('給定有新增（A）與刪除（D）的檔案，當畫 file_changes，則另外計數，color 物件可用 added／deleted 覆寫', async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([[{ type: 'file_changes', color: { deleted: '#222222' } }]]) },
+    config: {
+      surfaces: ALL_ON,
+      ...everySurface([['file_changes']]),
+      elements: { file_changes: { color: { deleted: '#222222' } } },
+    },
     repo: {
       root: '/work/app',
       // a.txt 新增並 staged、b.txt staged 刪除、c.txt 在工作目錄刪除、d.txt 只是修改。

@@ -1,5 +1,5 @@
 // model 這組元素：model、effort、model_with_effort。
-// 文字格式寫在 statusline.json 的 formats，顏色取自 colors.json，規則照經典狀態列（claude/statusline/src/statusline.rs）。
+// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs）。
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, TurnStepInput } from 'claude-code'
 
@@ -8,9 +8,9 @@ import type { ElementTable, Value } from '../core'
 // 最後一次看到的 effort 等級；存在 $.state，畫面讀它時會自動在變動後重繪。
 const effortLevel = atom({ plugin: 'statusline-mod', key: 'effort' } as const, null)
 
-// 依 effort 等級挑 colors.json 的 key，規則同經典狀態列的 effort_color：
+// 依 effort 等級挑 設定 colors 的 key，規則同經典狀態列的 effort_color：
 // low 用 label、medium 用 ok、high 用 warn、其他（xhigh、max）用 crit。
-// 輸入：等級字串；回傳：colors.json 的 key。
+// 輸入：等級字串；回傳：設定 colors 的 key。
 function effortColor(level: string) {
   if (level === 'low') return 'label'
   if (level === 'medium') return 'ok'

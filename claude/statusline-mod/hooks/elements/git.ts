@@ -1,5 +1,5 @@
 // git 這組元素：current_dir、repo_name、remote_repo_name、branch、no_git、file_changes。
-// 文字格式寫在 statusline.json 的 formats，顏色取自 colors.json，規則照經典狀態列（claude/statusline/src/statusline.rs），不用 Nerd Font 圖示。
+// 文字格式寫在設定的 formats，顏色取自設定的 colors，規則照經典狀態列（claude/statusline/src/statusline.rs），不用 Nerd Font 圖示。
 // git 資訊用 $.process.run 取得並快取在模組變數裡，每 5 秒與每一輪對話結束時重新取一次，有變動才重繪。
 import type { EngineInterface } from 'claude-code'
 
@@ -115,12 +115,12 @@ export function baseName(path: string) {
 }
 
 // 檔案數量的佔位值：0 時是 null（模板裡那一段不畫）。
-// 輸入：數量、colors.json 的 key、color 物件的覆寫 key（不給時同 colors.json 的 key）；回傳：值或 null。
+// 輸入：數量、設定 colors 的 key、color 物件的覆寫 key（不給時同 設定 colors 的 key）；回傳：值或 null。
 function countValue(count: number, color: string, key?: string): Value | null {
   return count > 0 ? { text: String(count), color, key } : null
 }
 
-// 名稱類佔位值：目錄與 repo 名稱在經典版是 DIM，這裡用 colors.json 的 label 色代替。
+// 名稱類佔位值：目錄與 repo 名稱在經典版是 DIM，這裡用 colors 的 label 色代替。
 // 輸入：文字；回傳：值。
 function labelValue(text: string): Value {
   return { text, color: 'label' }

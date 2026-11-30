@@ -3,7 +3,7 @@
 // 類型只決定預設的按鈕字元。action 可以用 {current_dir}、{repo_root}、{remote_url}、{branch} 變數。
 import type { EngineInterface } from 'claude-code'
 
-import type { ElementConfig } from './core'
+import type { ElementOptions } from './core'
 import { readGitInfo } from './elements/git'
 
 // 動作變數：變數名稱 → 目前的值（取不到時是空字串）。
@@ -43,11 +43,10 @@ export async function loadActionVars($: EngineInterface): Promise<ActionVars> {
   }
 }
 
-// 算出一個元素的動作：設定檔的 action／action_type／button 逐欄覆寫內建預設，再替換變數。
+// 算出一個元素的動作：設定 elements.<名稱> 的 action／action_type／button 逐欄覆寫內建預設，再替換變數。
 // 用到的變數有任何一個是空的（例如沒有 origin 卻用了 {remote_url}），或替換後目標是空的，就當作沒有動作。
-// 輸入：元素名稱、設定檔裡的元素、變數表；回傳：Action，沒有動作時 null。
-export function resolveAction(name: string, item: ElementConfig, vars: ActionVars): Action | null {
-  const config: Exclude<ElementConfig, string | null> = typeof item === 'object' && item !== null ? item : {}
+// 輸入：元素名稱、它的元素設定、變數表；回傳：Action，沒有動作時 null。
+export function resolveAction(name: string, config: ElementOptions, vars: ActionVars): Action | null {
   const fallback = DEFAULT_ACTIONS[name]
   const type = config.action_type ?? fallback?.action_type ?? ActionType.None
   const action = config.action ?? fallback?.action ?? ''

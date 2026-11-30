@@ -1,14 +1,17 @@
-// 顏色檔、文字模板與 rows 設定的測試：從 plugin 內附的 colors.json 取色、讀不到時不上色、
-// formats 與元素 format 覆寫、字面文字與佔位的顏色、門檻元素的單一字串 color、設定檔的 rows key。
+// 顏色、文字模板與 rows 設定的測試：設定的 colors 取色、formats 與元素 format 覆寫、
+// 字面文字與佔位的顏色、門檻元素的單一字串 color、rows 以介面為鍵。
 // 每個測試都在 terminal、desktop、vscode 三種介面上跑（mountStatusline）。
 import { expect, test } from 'claude-code/testing'
 
 import { ALL_ON, everySurface, COLORS, fakeEngine, mountStatusline, rowTexts, sendEffort, SURFACES, textColors } from './helper'
 
-test('給定 plugin 內附的 colors.json，當畫狀態列，則顏色從它讀、改它就改畫面，不認得的元素用 crit 色', async ($, on) => {
-  const { reads } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'effort', 'no_such']]) },
-    colors: { ...COLORS, model: '#123456', label: '#abcdef', warn: '#fedcba', crit: '#ff00ff' },
+test('給定設定 colors 覆寫部分顏色，當畫狀態列，則顏色從合併後的 colors 讀，不認得的元素用 crit 色', async ($, on) => {
+  fakeEngine(on, {
+    config: {
+      surfaces: ALL_ON,
+      ...everySurface([['model', '|', 'effort', 'no_such']]),
+      colors: { model: '#123456', label: '#abcdef', warn: '#fedcba', crit: '#ff00ff' },
+    },
   })
   await sendEffort($, 'high')
 
@@ -24,38 +27,13 @@ test('給定 plugin 內附的 colors.json，當畫狀態列，則顏色從它讀
     ])
     await ui.unmount()
   }
-  const configPath = reads.find(path => path.endsWith('/statusline.json')) ?? ''
-  const root = configPath.slice(0, -'/statusline.json'.length)
-  expect(reads).toContain(`${root}/colors.json`)
 })
 
-const BROKEN_COLORS = { 檔案不存在: null, JSON語法錯誤: '{ not json', 不是物件: '[1, 2]' }
-
-for (const [name, colors] of Object.entries(BROKEN_COLORS)) {
-  test(`給定 colors.json 壞掉（${name}），當畫狀態列，則照常畫文字但不上色，只寫一行 log`, async ($, on) => {
-    const { logs } = fakeEngine(on, {
-      config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'model_with_effort']]) },
-      colors,
-    })
-
-    for (const surface of SURFACES) {
-      const ui = await mountStatusline($, surface)
-      expect(await rowTexts(ui)).toEqual(['Opus 4.5 | Opus 4.5'])
-      expect((await textColors(ui)).map(([, color]) => color)).toEqual([undefined, undefined, undefined])
-      await ui.unmount()
-    }
-    expect(logs).toHaveLength(1)
-    expect(logs[0]).toMatch(/colors\.json/)
-  })
-}
-
-test('給定 colors.json 缺 key，當畫狀態列，則只有那段不上色、同一個 key 只寫一行 log，元素 color 覆寫照樣生效', async ($, on) => {
-  const { model: _model, ...withoutModel } = COLORS
+test('給定 colors 的某個顏色不是字串，當畫狀態列，則只有用到它的段不上色、同一個 key 只寫一行 log', async ($, on) => {
   const { logs } = fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'model', { type: 'model', color: '#111111' }, 'cost']]) },
-    colors: withoutModel,
-    usage: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } },
+    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'model', 'effort']]), colors: { model: 42 } },
   })
+  await sendEffort($, 'high')
 
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
@@ -63,48 +41,41 @@ test('給定 colors.json 缺 key，當畫狀態列，則只有那段不上色、
       ['Opus 4.5', undefined],
       ['|', undefined],
       ['Opus 4.5', undefined],
-      ['Opus 4.5', '#111111'],
-      ['$', COLORS.label],
-      ['0.5000', COLORS.cost],
+      ['[', COLORS.label],
+      ['high', COLORS.warn],
+      [']', COLORS.label],
     ])
     await ui.unmount()
   }
-  expect(logs).toEqual(['statusline: 顏色檔缺少 "model"，那段不上色'])
+  expect(logs).toEqual(['statusline: colors 缺少 "model"，那段不上色'])
 })
 
 test('給定 formats 與元素 format，當畫狀態列，則 formats 決定文字、元素的 format 優先、陣列各段沒資料就整段不畫、不認得的佔位原樣顯示', async ($, on) => {
-  const options = {
+  fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([
-        ['model_with_effort', '|', { type: 'model', format: 'M={model} {nope}' }],
-        [{ type: 'model_with_effort', format: ['<{model}>', 'effort={effort}'] }],
-      ]),
-      formats: { model: 'unused', model_with_effort: ['{model}', '({effort})'] },
+      ...everySurface([['model_with_effort', '|', 'model']]),
+      formats: { model: '<{model}> {nope}', model_with_effort: 'unused' },
+      elements: { model_with_effort: { format: ['{model}', '({effort})'] } },
     },
-  }
-  fakeEngine(on, options)
+  })
 
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['Opus 4.5 | M=Opus 4.5 {nope}', '<Opus 4.5>'])
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5 | <Opus 4.5> {nope}'])
     await ui.unmount()
   }
 
   await sendEffort($, 'low')
   for (const surface of SURFACES) {
     const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['Opus 4.5 (low) | M=Opus 4.5 {nope}', '<Opus 4.5> effort=low'])
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5 (low) | <Opus 4.5> {nope}'])
     // 字面文字（含不認得的佔位）用 label 色，佔位用它自己的值色。
-    expect((await textColors(ui)).slice(-6)).toEqual([
+    expect((await textColors(ui)).slice(-3)).toEqual([
       ['<', COLORS.label],
       ['Opus 4.5', COLORS.model],
-      ['>', COLORS.label],
-      [' ', COLORS.label],
-      ['effort=', COLORS.label],
-      ['low', COLORS.label],
+      ['> {nope}', COLORS.label],
     ])
-    expect(await textColors(ui)).toContainEqual([' {nope}', COLORS.label])
     await ui.unmount()
   }
 })
@@ -113,8 +84,9 @@ test('給定 formats 沒有該元素（或寫錯），當畫狀態列，則退�
   const { logs } = fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([['five_hour', '|', 'model', '|', { type: 'cost', format: 42 }]]),
-      formats: { model: '{model}' },
+      ...everySurface([['five_hour', '|', 'model', '|', 'cost']]),
+      formats: { five_hour: 42 },
+      elements: { cost: { format: 42, action_type: 0 } },
     },
     now: 0,
     usage: {
@@ -145,10 +117,11 @@ test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改�
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([
-        [{ type: 'five_hour', color: '#0000ff' }],
-        [{ type: 'seven_day', color: { crit: '#ff0000', label: '#ffffff' } }],
-      ]),
+      ...everySurface([['five_hour'], ['seven_day']]),
+      elements: {
+        five_hour: { color: '#0000ff' },
+        seven_day: { color: { crit: '#ff0000', label: '#ffffff' } },
+      },
     },
     now: 0,
     usage: {
@@ -176,16 +149,17 @@ test('給定門檻元素寫了 color，當畫狀態列，則單一字串只改�
   }
 })
 
-test('給定各介面的 <介面>_rows，當各介面畫狀態列，則各畫自己的排（Box key 是 row-N），舊的 rows 不認並寫一行 log', async ($, on) => {
-  const options = {
+test('給定 rows 以介面為鍵，當各介面畫狀態列，則各畫自己的排（Box key 是 row-N）', async ($, on) => {
+  fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      terminal_rows: [['model']],
-      desktop_rows: [['model'], ['model', '|', 'model']],
-      vscode_rows: [['model', 'model'], ['model'], ['model']],
-    } as unknown,
-  }
-  const { logs } = fakeEngine(on, options)
+      rows: {
+        terminal: [['model']],
+        desktop: [['model'], ['model', '|', 'model']],
+        vscode: [['model', 'model'], ['model'], ['model']],
+      },
+    },
+  })
   const drawn = {
     terminal: ['Opus 4.5'],
     desktop: ['Opus 4.5', 'Opus 4.5 | Opus 4.5'],
@@ -200,13 +174,5 @@ test('給定各介面的 <介面>_rows，當各介面畫狀態列，則各畫自
     expect(keys).toEqual(drawn[surface].map((_, index) => `row-${index}`))
     await ui.unmount()
   }
-
-  options.config = { surfaces: ALL_ON, rows: [['model']], ...everySurface([['model']]) }
-  for (const surface of SURFACES) {
-    const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual([])
-    await ui.unmount()
-  }
-  expect(logs).toHaveLength(1)
-  expect(logs[0]).toMatch(/"rows".*"desktop_rows"/)
 })
+

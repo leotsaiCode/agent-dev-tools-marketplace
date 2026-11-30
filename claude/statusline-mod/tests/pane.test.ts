@@ -48,9 +48,9 @@ test('給定非 vscode 介面或沒有內容的 vscode，當畫 Pane，則只畫
   }
 
   for (const config of [
-    { surfaces: { desktop: true }, ...everySurface([['model']]) },
+    { surfaces: { vscode: false }, ...everySurface([['model']]) },
     { surfaces: ALL_ON, ...everySurface([['effort']]) },
-    '{ not json',
+    { surfaces: ALL_ON, ...everySurface([]) },
   ]) {
     options.config = config
     const pane = await mountPane($, 'vscode')
@@ -67,8 +67,8 @@ test('給定 vscode 已接上且開關為 true，當 session 開始，則自動�
   expect(opened).toEqual([{ id: 'statusline', title: 'Statusline' }])
 })
 
-test('給定 vscode 開關為 false（或沒寫），當 session 開始，則不打開 Pane', async ($, on) => {
-  fakeEngine(on, { config: { surfaces: { desktop: true }, ...everySurface([['model']]) } })
+test('給定 vscode 開關為 false，當 session 開始，則不打開 Pane', async ($, on) => {
+  fakeEngine(on, { config: { surfaces: { vscode: false }, ...everySurface([['model']]) } })
   const { opened } = fakePaneEngine(on, ['vscode'])
 
   await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })

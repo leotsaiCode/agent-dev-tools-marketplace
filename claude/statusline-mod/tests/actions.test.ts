@@ -39,15 +39,14 @@ test('給定設定檔寫了 action、action_type、button，當畫狀態列並�
   const { opened } = fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([
-        [
-          { type: 'branch', action_type: 1, action: '{remote_url}/pulls' },
-          { type: 'repo_name', action_type: 1, button: '*' },
-          { type: 'current_dir', action_type: 0 },
-          { type: 'cost', action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
-          { type: 'model', action_type: 2, action: '{repo_root}/docs/{branch}' },
-        ],
-      ]),
+      ...everySurface([['branch', 'repo_name', 'current_dir', 'cost', 'model']]),
+      elements: {
+        branch: { action_type: 1, action: '{remote_url}/pulls' },
+        repo_name: { action_type: 1, button: '*' },
+        current_dir: { action_type: 0 },
+        cost: { action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
+        model: { action_type: 2, action: '{repo_root}/docs/{branch}' },
+      },
     },
     usage: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } },
     cwd: '/work/my-dotfiles/claude',
@@ -72,28 +71,30 @@ test('給定設定檔寫了 action、action_type、button，當畫狀態列並�
 })
 
 test('給定沒有動作、類型不認得、目標空白、用到的變數是空的（沒有 origin）或元素不認得，當畫狀態列，則不畫按鈕', async ($, on) => {
-  fakeEngine(on, {
-    config: {
-      surfaces: ALL_ON,
-      ...everySurface([
-        [
-          'branch',
-          { type: 'repo_name', action: '{remote_url}/pulls' },
-          { type: 'model', action: 'https://example.com' },
-          { type: 'model', action_type: 3, action: 'https://example.com' },
-          { type: 'model', action_type: 1, action: '  ' },
-          { type: 'no_such', action_type: 1, action: 'https://example.com' },
-        ],
-      ]),
-    },
-    repo: { root: '/work/app', status: '# branch.head main\n' },
-  })
+  const options = { config: {} as unknown, repo: { root: '/work/app', status: '# branch.head main\n' } }
+  fakeEngine(on, options)
 
-  for (const surface of SURFACES) {
-    const ui = await mountStatusline($, surface)
-    expect(await rowTexts(ui)).toEqual(['main app Opus 4.5 Opus 4.5 Opus 4.5 ?no_such'])
-    expect(await ui.findAll({ type: 'Button' })).toEqual([])
-    await ui.unmount()
+  // model 的三種無效動作：沒有類型、類型不認得、目標空白（每個元素只能有一份設定，所以逐一換掉重畫）。
+  for (const model of [
+    { action: 'https://example.com' },
+    { action_type: 3, action: 'https://example.com' },
+    { action_type: 1, action: '  ' },
+  ]) {
+    options.config = {
+      surfaces: ALL_ON,
+      ...everySurface([['branch', 'repo_name', 'model', 'model', 'model', 'no_such']]),
+      elements: {
+        repo_name: { action: '{remote_url}/pulls' },
+        model,
+        no_such: { action_type: 1, action: 'https://example.com' },
+      },
+    }
+    for (const surface of SURFACES) {
+      const ui = await mountStatusline($, surface)
+      expect(await rowTexts(ui)).toEqual(['main app Opus 4.5 Opus 4.5 Opus 4.5 ?no_such'])
+      expect(await ui.findAll({ type: 'Button' })).toEqual([])
+      await ui.unmount()
+    }
   }
 })
 

@@ -4,7 +4,7 @@ import type { ModelUsage, SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { ALL_ON, everySurface, COLORS, fakeEngine, mountBand, mountStatusline, rowTexts, SURFACES, textColors } from './helper'
+import { ALL_ON, everySurface, COLORS, fakeEngine, mountBand, mountStatusline, PLAIN_COST, rowTexts, SURFACES, textColors } from './helper'
 
 // 只有 context 讀數的用量，方便各測試覆寫其中幾欄。
 // 輸入：context 的 tokens 與 percent；回傳：SessionUsage。
@@ -41,32 +41,36 @@ test('給定不同的 context 使用率，當畫 context_used_percentage，則�
 })
 
 test('給定門檻元素寫了 color 覆寫，當畫狀態列，則物件覆寫 ok/warn/crit/label，字串只改標籤、數值仍依門檻', async ($, on) => {
-  fakeEngine(on, {
-    config: {
-      surfaces: ALL_ON,
-      ...everySurface([
-        [{ type: 'context_used_percentage', color: { warn: '#ffff00', label: '#ffffff' } }],
-        [{ type: 'context_used_percentage', color: '#0000ff' }],
-      ]),
-    },
-    usage: contextUsage(1000, 70),
+  // 每個元素只能有一份設定，所以物件與字串兩種 color 逐一換上重畫。
+  const withColor = (color: unknown) => ({
+    surfaces: ALL_ON,
+    ...everySurface([['context_used_percentage']]),
+    elements: { context_used_percentage: { color } },
   })
+  const options = { config: withColor({ warn: '#ffff00', label: '#ffffff' }), usage: contextUsage(1000, 70) }
+  fakeEngine(on, options)
 
-  const ui = await mountBand($, 'desktop')
-  expect(await textColors(ui)).toEqual([
+  const byPart = await mountBand($, 'desktop')
+  expect(await textColors(byPart)).toEqual([
     ['Ctx ', '#ffffff'],
     ['70', '#ffff00'],
     ['%', '#ffffff'],
+  ])
+  await byPart.unmount()
+
+  options.config = withColor('#0000ff')
+  const single = await mountBand($, 'desktop')
+  expect(await textColors(single)).toEqual([
     ['Ctx ', '#0000ff'],
     ['70', COLORS.warn],
     ['%', '#0000ff'],
   ])
-  await ui.unmount()
+  await single.unmount()
 })
 
 test('給定 context 讀數與花費，當畫 context_tokens 與 cost，則 token 用經典狀態列的格式、cost 顯示到小數四位', async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['context_tokens', '|', 'cost']]) },
+    config: { surfaces: ALL_ON, ...everySurface([['context_tokens', '|', 'cost']]), elements: PLAIN_COST },
     usage: { ...contextUsage(45_678, 23), cost: { usd: 1.5 } },
   })
 
@@ -215,7 +219,7 @@ test('給定上一輪 token 元素，當還沒有任何一輪結束或一輪剛�
 
 test('給定狀態列已畫出，當 session.measure（context、花費、rate limit 變動），則立即重繪', async ($, on) => {
   const options = {
-    config: { surfaces: ALL_ON, ...everySurface([['context_used_percentage', '|', 'cost']]) },
+    config: { surfaces: ALL_ON, ...everySurface([['context_used_percentage', '|', 'cost']]), elements: PLAIN_COST },
     usage: { ...contextUsage(1000, 10), cost: { usd: 0.01 } } as SessionUsage,
   }
   fakeEngine(on, options)

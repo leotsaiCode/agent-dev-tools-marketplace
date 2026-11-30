@@ -2,7 +2,7 @@
 // 這張 ticket 只有 model 那組元素，所以拿它們當受測元素。
 import { expect, test } from 'claude-code/testing'
 
-import { ALL_ON, everySurface, COLORS, SURFACES, fakeEngine, mountBand, mountStatusline, rowTexts, sendEffort, textColors } from './helper'
+import { ALL_ON, everySurface, COLORS, SHARED_CONFIG_PATH, SURFACES, fakeEngine, mountBand, mountStatusline, rowTexts, sendEffort, textColors } from './helper'
 
 test('給定 vscode 介面開啟，當畫提示框上方的狀態列，則不畫（vscode 改用 Pane）', async ($, on) => {
   fakeEngine(on, { config: { surfaces: ALL_ON, ...everySurface([['model']]) } })
@@ -47,12 +47,12 @@ test('給定排裡有隱藏的元素，當畫狀態列，則排頭排尾與連�
 
 test('給定排裡有不認得的元素名稱，當畫狀態列，則顯示成 ?名稱', async ($, on) => {
   fakeEngine(on, {
-    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'no_such', { type: 'typo_x' }, null]]) },
+    config: { surfaces: ALL_ON, ...everySurface([['model', '|', 'no_such', 'typo_x']]) },
   })
 
   for (const surface of SURFACES) {
     const ui = await mountBand($, surface)
-    const expected = surface === 'vscode' ? [] : ['Opus 4.5 | ?no_such ?typo_x ?undefined']
+    const expected = surface === 'vscode' ? [] : ['Opus 4.5 | ?no_such ?typo_x']
     expect(await rowTexts(ui)).toEqual(expected)
     await ui.unmount()
   }
@@ -62,12 +62,12 @@ test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元�
   fakeEngine(on, {
     config: {
       surfaces: ALL_ON,
-      ...everySurface([
-        [{ type: 'model', color: '#111111' }],
-        [{ type: 'effort', color: { high: '#222222', low: '#999999' } }],
-        [{ type: 'model_with_effort', color: '#333333' }],
-        [{ type: 'model_with_effort', color: { high: '#444444' } }],
-      ]),
+      ...everySurface([['model'], ['effort'], ['model_with_effort']]),
+      elements: {
+        model: { color: '#111111' },
+        effort: { color: { high: '#222222', low: '#999999' } },
+        model_with_effort: { color: '#333333' },
+      },
     },
   })
   await sendEffort($, 'high')
@@ -80,59 +80,140 @@ test('給定元素寫了 color 覆寫，當畫狀態列，則字串改整個元�
       ['high', '#222222'],
       [']', COLORS.label],
       ...['Opus 4.5', ' ', '[', 'high', ']'].map(text => [text, '#333333']),
-      ['Opus 4.5', '#D97857'],
-      [' ', COLORS.label],
-      ['[', COLORS.label],
-      ['high', '#444444'],
-      [']', COLORS.label],
     ])
     await ui.unmount()
   }
 })
 
-const BROKEN_CONFIGS = {
-  檔案不存在: undefined,
+// 只有花費與 session 時間有資料的用量，讓預設設定的排畫得出東西。
+const COST_USAGE = { startedAt: 0, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0.5 } }
+// 這份用量下，預設設定在各介面畫出的排（terminal 預設關閉）。
+const DEFAULT_DRAWN = { terminal: [], desktop: ['$0.5000 ↗ Session: 0m'], vscode: ['$0.5000 ↗ Session: 0m'] }
+
+test('給定共用設定檔不存在，當各介面畫狀態列，則照預設設定畫、不寫 log', async ($, on) => {
+  const { logs } = fakeEngine(on, { usage: COST_USAGE })
+
+  for (const surface of SURFACES) {
+    const ui = await mountStatusline($, surface)
+    expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN[surface])
+    await ui.unmount()
+  }
+  expect(logs).toEqual([])
+})
+
+const BROKEN_FILES = {
   JSON語法錯誤: '{ not json',
   不是物件: '[]',
+  'statusline-mod 段不是物件': { 'statusline-mod': [['model']] },
 }
 
-for (const [name, config] of Object.entries(BROKEN_CONFIGS)) {
-  test(`給定設定檔壞掉（${name}），當畫狀態列，則不畫、不出錯，只寫一行 log`, async ($, on) => {
-    const { logs } = fakeEngine(on, { config })
+for (const [name, sharedFile] of Object.entries(BROKEN_FILES)) {
+  test(`給定共用設定檔壞掉（${name}），當各介面畫狀態列，則照預設設定畫，只寫一行指出路徑的 log`, async ($, on) => {
+    const { logs } = fakeEngine(on, { sharedFile, usage: COST_USAGE })
 
     for (const surface of SURFACES) {
-      const ui = await mountBand($, surface)
-      expect(await rowTexts(ui)).toEqual([])
-      expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+      const ui = await mountStatusline($, surface)
+      expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN[surface])
       await ui.unmount()
     }
     expect(logs).toHaveLength(1)
-    expect(logs[0]).toMatch(/statusline\.json/)
+    expect(logs[0]).toContain(SHARED_CONFIG_PATH)
   })
 }
 
-// 開關開著、排卻缺少或寫錯：只有那個介面不畫（vscode 的 Pane 畫一行說明），另一個介面照常，並寫一行指名 key 的 log。
-const BROKEN_VSCODE_ROWS = {
-  缺少: {},
-  不是陣列: { vscode_rows: 'model' },
-  row不是陣列: { vscode_rows: ['model'] },
+test('給定共用設定檔裡其他 plugin 的鍵壞掉，當畫狀態列，則照 statusline-mod 那段畫、不寫 log', async ($, on) => {
+  const { logs } = fakeEngine(on, {
+    sharedFile: { 'blast-radius-whitelist-mod': 'garbage', 'statusline-mod': { rows: { desktop: [['model']] } } },
+  })
+
+  const ui = await mountBand($, 'desktop')
+  expect(await rowTexts(ui)).toEqual(['Opus 4.5'])
+  await ui.unmount()
+  expect(logs).toEqual([])
+})
+
+test('給定只覆寫 rows.vscode，當各介面畫狀態列，則 vscode 整個換成新的排、desktop 保留預設的排', async ($, on) => {
+  fakeEngine(on, { config: { rows: { vscode: [['model']] } }, usage: COST_USAGE })
+
+  const band = await mountBand($, 'desktop')
+  expect(await rowTexts(band)).toEqual(DEFAULT_DRAWN.desktop)
+  await band.unmount()
+
+  const pane = await mountStatusline($, 'vscode')
+  expect(await rowTexts(pane)).toEqual(['Opus 4.5'])
+  await pane.unmount()
+})
+
+test('給定只覆寫一個顏色，當畫狀態列，則只有那個顏色改變、其他顏色保留預設', async ($, on) => {
+  fakeEngine(on, { config: { rows: { desktop: [['model', 'effort']] }, colors: { model: '#123456' } } })
+  await sendEffort($, 'high')
+
+  const ui = await mountBand($, 'desktop')
+  expect(await textColors(ui)).toEqual([
+    ['Opus 4.5', '#123456'],
+    ['[', COLORS.label],
+    ['high', COLORS.warn],
+    [']', COLORS.label],
+  ])
+  await ui.unmount()
+})
+
+// statusline-mod 段裡某個欄位型別錯：只有那個欄位退回預設，並寫一行指名欄位的 log。
+const WRONG_FIELDS = {
+  'rows 不是物件': { rows: [['model']] },
+  'rows.desktop 不是陣列': { rows: { desktop: 'model' } },
+  'rows.desktop 的排不是陣列': { rows: { desktop: ['model'] } },
 }
 
-for (const [name, broken] of Object.entries(BROKEN_VSCODE_ROWS)) {
-  test(`給定 vscode_rows ${name}，當各介面畫狀態列，則只有 vscode 不畫、desktop 照常，並寫一行 log`, async ($, on) => {
-    const { logs } = fakeEngine(on, { config: { surfaces: ALL_ON, desktop_rows: [['model']], ...broken } })
+for (const [name, config] of Object.entries(WRONG_FIELDS)) {
+  test(`給定 ${name}，當畫狀態列，則該欄位用預設、其他欄位照常，並寫一行指名欄位的 log`, async ($, on) => {
+    const { logs } = fakeEngine(on, { config: { ...config, colors: { label: '#123456' } }, usage: COST_USAGE })
 
-    const band = await mountBand($, 'desktop')
-    expect(await rowTexts(band)).toEqual(['Opus 4.5'])
-    await band.unmount()
-
-    const pane = await mountStatusline($, 'vscode')
-    expect(await rowTexts(pane)).toEqual([])
-    await pane.unmount()
+    const ui = await mountBand($, 'desktop')
+    expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN.desktop)
+    expect(await textColors(ui)).toContainEqual(['Session: ', '#123456'])
+    await ui.unmount()
     expect(logs).toHaveLength(1)
-    expect(logs[0]).toMatch(/"vscode_rows"/)
+    expect(logs[0]).toMatch(/rows/)
   })
 }
+
+test('給定 cache_warn_minutes 不是數字、colors 不是物件，當畫狀態列，則這兩個欄位用預設，各寫一行 log', async ($, on) => {
+  const { logs } = fakeEngine(on, {
+    config: { rows: { desktop: [['model']] }, colors: '#ffffff', cache_warn_minutes: 'soon' },
+  })
+
+  const ui = await mountBand($, 'desktop')
+  expect(await textColors(ui)).toEqual([['Opus 4.5', COLORS.model]])
+  await ui.unmount()
+  expect(logs).toHaveLength(2)
+  expect(logs.join('\n')).toMatch(/colors/)
+  expect(logs.join('\n')).toMatch(/cache_warn_minutes/)
+})
+
+test('給定舊格式的 <介面>_rows，當畫狀態列，則不再讀取、照預設設定畫', async ($, on) => {
+  const { reads } = fakeEngine(on, { config: { desktop_rows: [['model']] }, usage: COST_USAGE })
+
+  const ui = await mountBand($, 'desktop')
+  expect(await rowTexts(ui)).toEqual(DEFAULT_DRAWN.desktop)
+  await ui.unmount()
+  // filter 的閉包：輸入路徑；回傳它是不是舊的設定檔或顏色檔。
+  expect(reads.filter(path => /\/(statusline|colors)\.json$/.test(path))).toEqual([])
+})
+
+test('給定排裡有不是字串的項目，當畫狀態列，則畫成 crit 色的 ?，每個位置只寫一行指出排與位置的 log', async ($, on) => {
+  const { logs } = fakeEngine(on, { config: { rows: { desktop: [['model'], ['model', { type: 'model' }, null]] } } })
+
+  for (let redraw = 0; redraw < 2; redraw++) {
+    const ui = await mountBand($, 'desktop')
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5', 'Opus 4.5 ? ?'])
+    expect((await textColors(ui)).slice(-2)).toEqual([['?', COLORS.crit], ['?', COLORS.crit]])
+    await ui.unmount()
+  }
+  expect(logs).toHaveLength(2)
+  expect(logs[0]).toMatch(/rows\.desktop.*第 2 排第 2 個/)
+  expect(logs[1]).toMatch(/rows\.desktop.*第 2 排第 3 個/)
+})
 
 test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新讀設定檔並畫出新內容', async ($, on) => {
   const options = { config: { surfaces: ALL_ON, ...everySurface([['model']]) } as unknown }

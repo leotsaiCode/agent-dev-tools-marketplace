@@ -1,0 +1,57 @@
+{
+  "surfaces": { "terminal": false, "desktop": true, "vscode": true },
+  "rows": {
+    "terminal": [
+      [ "remote_repo_name", "|", "branch", "|", "file_changes", "|", "five_hour", "|", "seven_day" ],
+      [ "cost", "session_duration", "output_tokens" ]
+    ],
+    "desktop": [
+      [ "remote_repo_name", "|", "branch", "|", "file_changes", "|", "five_hour", "|", "seven_day", "|", "cache_countdown" ],
+      [ "cost", "session_duration", "output_tokens" ]
+    ],
+    "vscode": [
+      [ "remote_repo_name", "|", "branch", "|", "file_changes" ],
+      [ "context_used_percentage", "context_tokens" ],
+      [ "five_hour", "|", "seven_day" ],
+      [ "cost", "session_duration", "output_tokens" ]
+    ]
+  },
+  "colors": {
+    "ok": "#93AD7E",
+    "warn": "#de8536",
+    "crit": "#d23a3a",
+    "label": "#8c9099",
+    "model": "#D97857",
+    "staged": "#00a000",
+    "modified": "#c4a000",
+    "untracked": "#5fe611",
+    "branch": "#00bcd4",
+    "cost": "#af5fff"
+  },
+  "elements": {
+    "cost": { "color": "#af5fff", "action_type": 1, "action": "https://console.anthropic.com/settings/cost" }
+  },
+  "cache_ttl_minutes": { "subscription": 60, "api_key": 5 },
+  "cache_warn_minutes": 5,
+  "formats": {
+    "model": "{model}",
+    "effort": "[{effort}]",
+    "model_with_effort": ["{model}", "[{effort}]"],
+    "current_dir": "{dir}",
+    "repo_name": "{repo}",
+    "remote_repo_name": "{remote_repo}",
+    "branch": "{branch}",
+    "no_git": "(no git)",
+    "file_changes": [ "●{staged}", "~{modified}", "?{untracked}", "+{added}", "-{deleted}" ],
+    "context_used_percentage": "Ctx {percent}%",
+    "context_tokens": "({tokens} input tokens)",
+    "cost": "${usd}",
+    "five_hour": ["5h {percent}%", "(in {reset})"],
+    "seven_day": ["7d {percent}%", "(in {reset})"],
+    "session_duration": "Session: {duration}",
+    "input_tokens": "Input: {tokens} tok",
+    "cache_read_tokens": [ "Cache: {tokens} tok", "({hit_rate}%)" ],
+    "output_tokens": "Output: {tokens} tok",
+    "cache_countdown": "Cache {left}"
+  }
+}

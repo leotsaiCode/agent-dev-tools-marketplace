@@ -11,73 +11,87 @@ export type Surface = (typeof SURFACES)[number]
 // 三種介面全開的 surfaces。
 export const ALL_ON = { terminal: true, desktop: true, vscode: true }
 
-// 三種介面都用同一組排的設定片段（`<介面>_rows`），展開進設定檔物件，讓同一份測試在每種介面上畫出一樣的排。
-// 輸入：排（寫錯的值也照樣放進去，用來測格式錯誤）；回傳：{ terminal_rows, desktop_rows, vscode_rows }。
+// 假的家目錄；共用設定檔在 `${HOME}/.claude/agent-dev-tools.json`。
+export const HOME = '/home/me'
+export const SHARED_CONFIG_PATH = `${HOME}/.claude/agent-dev-tools.json`
+
+// 三種介面都用同一組排的設定片段（`rows` 以介面為鍵），展開進設定物件，讓同一份測試在每種介面上畫出一樣的排。
+// 輸入：排；回傳：{ rows: { terminal, desktop, vscode } }。
 export function everySurface(rows: unknown) {
-  return { terminal_rows: rows, desktop_rows: rows, vscode_rows: rows }
+  return { rows: { terminal: rows, desktop: rows, vscode: rows } }
 }
 
-// plugin 內附 colors.json 的副本；fakeEngine 沒給 colors 時用它。
-// 正式 statusline.json 裡 formats 的副本；設定檔物件沒寫 formats 時 fakeEngine 補上它。
+// plugin 內附 defaults.json 的副本，fakeEngine 讀預設設定時回應它。
 // 測試 kit 只能 import mod 目錄內的程式檔（不能 import JSON，也沒有真的檔案系統），所以只能放副本。
 // 改了正式檔案要跟著改這裡（或反過來）。
-export const COLORS = {
-  "ok": "#93AD7E",
-  "warn": "#de8536",
-  "crit": "#d23a3a",
-  "label": "#8c9099",
-  "model": "#D97857",
-  "staged": "#00a000",
-  "modified": "#c4a000",
-  "untracked": "#5fe611",
-  "branch": "#00bcd4",
-  "cost": "#af5fff"
+export const DEFAULTS = {
+  surfaces: { terminal: false, desktop: true, vscode: true },
+  rows: {
+    terminal: [
+      ['remote_repo_name', '|', 'branch', '|', 'file_changes', '|', 'five_hour', '|', 'seven_day'],
+      ['cost', 'session_duration', 'output_tokens'],
+    ],
+    desktop: [
+      ['remote_repo_name', '|', 'branch', '|', 'file_changes', '|', 'five_hour', '|', 'seven_day', '|', 'cache_countdown'],
+      ['cost', 'session_duration', 'output_tokens'],
+    ],
+    vscode: [
+      ['remote_repo_name', '|', 'branch', '|', 'file_changes'],
+      ['context_used_percentage', 'context_tokens'],
+      ['five_hour', '|', 'seven_day'],
+      ['cost', 'session_duration', 'output_tokens'],
+    ],
+  },
+  colors: {
+    ok: '#93AD7E',
+    warn: '#de8536',
+    crit: '#d23a3a',
+    label: '#8c9099',
+    model: '#D97857',
+    staged: '#00a000',
+    modified: '#c4a000',
+    untracked: '#5fe611',
+    branch: '#00bcd4',
+    cost: '#af5fff',
+  },
+  elements: {
+    cost: { color: '#af5fff', action_type: 1, action: 'https://console.anthropic.com/settings/cost' },
+  },
+  cache_ttl_minutes: { subscription: 60, api_key: 5 },
+  cache_warn_minutes: 5,
+  formats: {
+    model: '{model}',
+    effort: '[{effort}]',
+    model_with_effort: ['{model}', '[{effort}]'],
+    current_dir: '{dir}',
+    repo_name: '{repo}',
+    remote_repo_name: '{remote_repo}',
+    branch: '{branch}',
+    no_git: '(no git)',
+    file_changes: ['●{staged}', '~{modified}', '?{untracked}', '+{added}', '-{deleted}'],
+    context_used_percentage: 'Ctx {percent}%',
+    context_tokens: '({tokens} input tokens)',
+    cost: '${usd}',
+    five_hour: ['5h {percent}%', '(in {reset})'],
+    seven_day: ['7d {percent}%', '(in {reset})'],
+    session_duration: 'Session: {duration}',
+    input_tokens: 'Input: {tokens} tok',
+    cache_read_tokens: ['Cache: {tokens} tok', '({hit_rate}%)'],
+    output_tokens: 'Output: {tokens} tok',
+    cache_countdown: 'Cache {left}',
+  },
 }
 
-export const FORMATS = {
-  "model": "{model}",
-  "effort": "[{effort}]",
-  "model_with_effort": [
-    "{model}",
-    "[{effort}]"
-  ],
-  "current_dir": "{dir}",
-  "repo_name": "{repo}",
-  "remote_repo_name": "{remote_repo}",
-  "branch": "{branch}",
-  "no_git": "(no git)",
-  "file_changes": [
-    "●{staged}",
-    "~{modified}",
-    "?{untracked}",
-    "+{added}",
-    "-{deleted}"
-  ],
-  "context_used_percentage": "Ctx {percent}%",
-  "context_tokens": "({tokens} input tokens)",
-  "cost": "${usd}",
-  "five_hour": [
-    "5h {percent}%",
-    "(in {reset})"
-  ],
-  "seven_day": [
-    "7d {percent}%",
-    "(in {reset})"
-  ],
-  "session_duration": "Session: {duration}",
-  "input_tokens": "Input: {tokens} tok",
-  "cache_read_tokens": [
-    "Cache: {tokens} tok",
-    "({hit_rate}%)"
-  ],
-  "output_tokens": "Output: {tokens} tok",
-  "cache_countdown": "Cache {left}"
-}
+// 預設顏色（DEFAULTS.colors），斷言顏色時用。
+export const COLORS = DEFAULTS.colors
+
+// 拿掉預設設定給 cost 的單一顏色與按鈕的 elements 片段（color 物件不寫任何部位 = 不覆寫），測 cost 本身的格式與顏色時用。
+export const PLAIN_COST = { cost: { color: {}, action_type: 0 } }
 
 // 假 engine 的選項。
-// config：設定檔內容；物件會轉成 JSON（沒寫 formats 時補上 FORMATS），字串原樣回傳（用來測壞掉的 JSON），
-//         undefined 代表檔案不存在（讀取時丟錯）。
-// colors：colors.json 的內容；不給時用 COLORS，null 代表檔案不存在，字串原樣回傳。
+// config：共用設定檔裡 `statusline-mod` 那一段；給了就寫成 { "statusline-mod": config } 的共用設定檔。
+// sharedFile：整份共用設定檔的內容（優先於 config）；字串原樣回傳（用來測壞掉的 JSON），其他轉成 JSON。
+//             config 與 sharedFile 都沒給時，共用設定檔不存在。
 // model：$.session.model() 回傳的模型名稱。
 // usage：$.session.usage() 回傳的用量；不給時是「剛開始、什麼都還沒有」的用量。
 // now：$.clock.now() 回傳的時間（毫秒）；不給時是 0。
@@ -86,7 +100,7 @@ export const FORMATS = {
 // repo：假 git repo 的內容，不給代表不在 repo 裡；每次執行 git 時才讀，測試中途改它就等於改了 repo。
 export type FakeEngineOptions = {
   config?: unknown
-  colors?: unknown
+  sharedFile?: unknown
   model?: string
   usage?: SessionUsage
   now?: number
@@ -94,7 +108,6 @@ export type FakeEngineOptions = {
   cwd?: string
   repo?: FakeRepo
 }
-
 // 沒給 usage 時用的預設用量：session 在時間 0 開始，context 還沒有讀數、沒有 rate limit 與花費。
 const EMPTY_USAGE: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rateLimits: [] }
 
@@ -118,17 +131,27 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
   const logs: string[] = []
   const opened: string[][] = []
   const reads: string[] = []
-  // 讀檔：statusline.json 回應 options.config，colors.json 回應 options.colors，其他一律不存在。
+  // 共用設定檔目前的內容；每次讀檔時才算，測試中途改 options 就等於改了檔案。
+  // 輸入：無；回傳：檔案文字，檔案不存在時 undefined。
+  const sharedText = () => {
+    if (options.sharedFile !== undefined) return fileText(options.sharedFile)
+    if (options.config !== undefined) return fileText({ 'statusline-mod': options.config })
+    return undefined
+  }
+  // 家目錄（共用設定檔在它底下）。
+  mock.env(on, { HOME })
+  // 檔案是否存在：共用設定檔依 options，plugin 內附的 defaults.json 一律存在，其他一律不存在。
+  // 輸入：$（不用）、e（路徑）；回傳：{ value: 是否存在 }。
+  on('fs.exists', (_, e) => ({
+    value: e.path === SHARED_CONFIG_PATH ? sharedText() !== undefined : e.path.endsWith('/defaults.json'),
+  }))
+  // 讀檔：共用設定檔回應 options，defaults.json 回應 DEFAULTS，其他一律不存在。
   // 輸入：$（不用）、e（要讀的路徑）；回傳：{ value: 檔案文字 }，檔案不存在時丟錯。
   on('fs.read', (_, e) => {
     reads.push(e.path)
-    const { config } = options
-    if (e.path.endsWith('/statusline.json') && config !== undefined) {
-      const isObject = typeof config === 'object' && config !== null
-      return { value: fileText(isObject && !('formats' in config) ? { ...config, formats: FORMATS } : config) }
-    }
-    const colors = options.colors === undefined ? COLORS : options.colors
-    if (e.path.endsWith('/colors.json') && colors !== null) return { value: fileText(colors) }
+    const shared = e.path === SHARED_CONFIG_PATH ? sharedText() : undefined
+    if (shared !== undefined) return { value: shared }
+    if (e.path.endsWith('/defaults.json')) return { value: JSON.stringify(DEFAULTS) }
     throw new Error(`ENOENT: ${e.path}`)
   })
   // 讀模型。輸入：無；回傳：{ value: options.model }，沒給時 'Opus 4.5'。
