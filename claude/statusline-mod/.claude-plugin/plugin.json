@@ -1,0 +1,62 @@
+{
+  "name": "statusline-mod",
+  "version": "0.4.2",
+  "description": "Mod statusline: configurable rows of model, git, usage and cache elements above or below the terminal prompt, or in a surface-managed pane. Desktop and VS Code support above-prompt or pane placement.",
+  "author": {
+    "name": "leotsaiCode"
+  },
+  "keywords": [
+    "mods",
+    "statusline"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "show_on_desktop": {
+      "type": "boolean",
+      "title": "Show on desktop",
+      "description": "Draw the statusline in the desktop app at the selected position.",
+      "default": true
+    },
+    "position_on_desktop": {
+      "type": "string",
+      "title": "Desktop display position",
+      "description": "above_prompt: above the input; pane: a panel positioned by the surface.",
+      "options": [
+        "above_prompt",
+        "pane"
+      ],
+      "default": "above_prompt"
+    },
+    "show_on_vscode": { "type": "boolean", "title": "Show on VS Code", "description": "Draw the statusline in VS Code at the selected position.", "default": true },
+    "position_on_vscode": {
+      "type": "string",
+      "title": "VS Code display position",
+      "description": "above_prompt: above the input (not yet verified in the VS Code UI); pane: a panel positioned by the surface.",
+      "options": ["above_prompt", "pane"],
+      "default": "pane"
+    },
+    "show_on_terminal": {
+      "type": "boolean",
+      "title": "Show on terminal",
+      "description": "Draw the statusline in the terminal at the selected position (off by default).",
+      "default": false
+    },
+    "position_on_terminal": {
+      "type": "string",
+      "title": "Terminal display position",
+      "description": "above_prompt: above the input; below_prompt: below the input, with links instead of buttons; pane: a panel positioned by the surface (sidebar when space permits).",
+      "options": [
+        "above_prompt",
+        "below_prompt",
+        "pane"
+      ],
+      "default": "below_prompt"
+    },
+    "show_on_mobile": {
+      "type": "boolean",
+      "title": "Show on mobile",
+      "description": "Draw the statusline above the prompt in the mobile app (not yet tested on a real device).",
+      "default": false
+    }
+  }
+}

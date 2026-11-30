@@ -115,9 +115,7 @@ function parseRmRule(entry: string): RmRule | null {
 
   // The text before the first `*` (`/a/b/*` -> /a/b), or an exact rule's parent.
   const star = pattern.indexOf("*");
-  const prefix = star === -1
-    ? pattern.slice(0, pattern.lastIndexOf("/"))
-    : pattern.slice(0, star).replace(/\/+$/, "");
+  const prefix = star === -1 ? pattern.slice(0, pattern.lastIndexOf("/")) : pattern.slice(0, star).replace(/\/+$/, "");
   const source = pattern
     .split("*")
     .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -193,9 +191,11 @@ function normalizeAbsolute(path: string): string {
 
 /** Whether a word can be resolved by text: no shell expansion beyond `*`, which can't make `..`. */
 function isSafePathWord(word: string): boolean {
-  return word !== ""
-    && SAFE_PATH.test(word)
-    && !word.endsWith("/")
+  return (
+    word !== "" &&
+    SAFE_PATH.test(word) &&
+    !word.endsWith("/") &&
     // `.*` can expand to `..` in some shells
-    && !word.split("/").some((p) => p.startsWith(".") && p.includes("*"));
+    !word.split("/").some((p) => p.startsWith(".") && p.includes("*"))
+  );
 }

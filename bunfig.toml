@@ -1,0 +1,7 @@
+[fmt]
+printWidth = 120
+ignorePatterns = ["**/.claude-plugin/types/**"]
+
+[[fmt.overrides]]
+files = ["claude/statusline-mod/**/*.{ts,tsx}"]
+options = { singleQuote = true, semi = false, arrowParens = "avoid" }

@@ -1,0 +1,6 @@
+{
+  "description": "Mod statusline: draws the configured rows above the prompt (desktop, terminal) and in a Pane (VS Code).",
+  "modules": [
+    "./register.tsx"
+  ]
+}

@@ -60,6 +60,22 @@ A folder that is not listed there cannot be installed.
 
 ### 5. Validate
 
+Run `bun run format` after editing TypeScript, then `bun run format:check` to
+check without writing. CI runs the same format check with Bun 1.4.5. In VS Code,
+use **Tasks: Run Task → Format TypeScript (Bun)**. This task runs Bun directly;
+it does not require a formatter extension or enable format on save.
+
+Formatting covers `scripts/**/*.ts` and `claude/**/*.{ts,tsx}`, including authored
+`.d.ts` files. Claude Code's generated `.claude-plugin/types/` directories are
+excluded. Documents, scratch files, and JSON are outside this command's scope.
+`bunfig.toml` sets a 120-column wrapping target and preserves statusline's single
+quotes and omitted semicolons; `.editorconfig` supplies two-space indentation
+and LF. Use `// prettier-ignore` only for an individual statement whose layout
+must be preserved. Do not ignore ordinary code to silence formatting differences.
+
+Bun 1.4.5 has `bun fmt`, but no built-in `bun lint`; this is a format check,
+not a replacement for type checking or plugin tests.
+
 ```bash
 bun install            # once: types for the scripts check
 bun scripts/validate.ts

@@ -79,7 +79,10 @@ export function draw(t: ElementTable, state: Held, report: Report) {
         children: [Text({ dimColor: true, children: "Command  " }), Text({ bold: true, children: state.command })],
       }),
       Text({
-        children: [Text({ dimColor: true, children: "Would    " }), Text({ color: "red", bold: true, children: report.summary })],
+        children: [
+          Text({ dimColor: true, children: "Would    " }),
+          Text({ color: "red", bold: true, children: report.summary }),
+        ],
       }),
       Box({ key: "list", flexDirection: "column", marginTop: 1, children: list }),
       report.note ? Text({ dimColor: true, italic: true, children: report.note, wrap: "wrap" }) : null,
@@ -90,7 +93,14 @@ export function draw(t: ElementTable, state: Held, report: Report) {
         children: [
           Button({ key: "proceed", label: "Proceed", hotkey: "1", plain: true, onPress: decide("proceed") }),
           // Cancel has the focus, so Enter refuses the command rather than running it.
-          Button({ key: "cancel", label: "Cancel", hotkey: "2", plain: true, autoFocus: true, onPress: decide("cancel") }),
+          Button({
+            key: "cancel",
+            label: "Cancel",
+            hotkey: "2",
+            plain: true,
+            autoFocus: true,
+            onPress: decide("cancel"),
+          }),
           Text({ dimColor: true, children: "Claude is waiting on your answer" }),
         ],
       }),
