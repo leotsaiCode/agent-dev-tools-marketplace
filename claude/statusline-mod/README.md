@@ -51,7 +51,7 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
   預設已寫好 `terminal` 的排，但 `surfaces.terminal` 是 `false`；要畫就把它打開。
 - `colors`：顏色表（見〈顏色來源〉）。
 - `elements`：元素名稱 → 該元素的設定 `{"color": ..., "format": ..., "action": true, "url": "..."}`
-  （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
+  （`color` 見〈color 覆寫〉，`format` 見〈文字模板〉，`thresholds` 見〈門檻〉，`action`／`url`／`folder` 見〈動作與按鈕〉）。
   同一個元素放在多排時設定相同。
 - `formats`：元素名稱 → 文字模板（見〈文字模板〉），所有介面共用一份。
 - `cache_ttl_minutes`（`{"subscription": 60, "api_key": 5}`）與 `cache_warn_minutes`（`5`）：`cache_countdown` 的快取壽命與提醒門檻（分鐘）。
@@ -95,7 +95,19 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 | 字串（門檻元素） | `"five_hour": {"color": "#ffffff"}` | 只改字面文字（標籤），數值仍依門檻變色 |
 | 物件 | `"context_used_percentage": {"color": {"warn": "#ffff00", "label": "#ffffff"}}` | 只改寫到的部位，其餘保留預設色 |
 
-門檻元素是 `context_used_percentage`、`five_hour`、`seven_day`、`cache_countdown`。
+門檻元素是 `context_used_percentage`、`five_hour`、`seven_day`、`cache_hit_rate`、`cache_countdown`。
+
+### 門檻（`thresholds`）
+
+`elements.<名稱>.thresholds` 設 `warn`、`crit` 兩個切點（百分比），沒寫的切點用預設。方向由元素決定、不能設定：
+
+| 元素 | 方向 | 預設 | 規則 |
+| --- | --- | --- | --- |
+| `context_used_percentage`、`five_hour`、`seven_day` | 越高越糟 | `{"warn": 60, "crit": 80}` | ≥ crit 為 crit、≥ warn 為 warn、其餘 ok |
+| `cache_hit_rate` | 越低越糟 | `{"warn": 80, "crit": 60}` | ≤ crit 為 crit、≤ warn 為 warn、其餘 ok |
+
+例如 `"five_hour": {"thresholds": {"warn": 50, "crit": 90}}`。切點不是數字（或 `thresholds` 不是物件）時，
+那個切點用預設並寫一行指名欄位的 log。`cache_countdown` 不用 `thresholds`，它看的是 `cache_ttl_minutes` 與 `cache_warn_minutes`（分鐘）。
 
 ### 顏色來源（`colors`）
 
@@ -185,7 +197,8 @@ desktop app 開新 session 時，送出第一則訊息之前背後還沒有 Clau
 | `seven_day` | 同上 | `["7d {percent}%", "(in {reset})"]` | `7d 85% (in 3d5h)` | 同上 |
 | `session_duration` | `{duration}`（`label`） | `"Session: {duration}"` | `Session: 1h5m` | — |
 | `input_tokens` | `{tokens}`（`label`） | `"Input: {tokens} tok"` | `Input: 1.2k tok`（上一輪未快取的輸入） | 還沒有任何一輪結束時隱藏 |
-| `cache_read_tokens` | `{tokens}`（`label`）、`{hit_rate}`（快取命中率，反向門檻色：≥80 ok、60–80 warn、<60 crit） | `["Cache: {tokens} tok", "({hit_rate}%)"]` | `Cache: 30.0k tok (95%)`（上一輪從快取讀的輸入；命中率 = cache_read / (input + cache_creation + cache_read)） | 同上；分母是 0 時不畫 `({hit_rate}%)` |
+| `cache_read_tokens` | `{tokens}`（`label`） | `"Cache: {tokens} tok"` | `Cache: 30.0k tok`（上一輪從快取讀的輸入） | 同上 |
+| `cache_hit_rate` | `{percent}`（門檻色，越低越糟） | `"({percent}%)"` | `(95%)`（上一輪的快取命中率 = cache_read / (input + cache_creation + cache_read)）；接在 `cache_read_tokens` 後面就是 `Cache: 30.0k tok (95%)` | 同上；分母是 0 時隱藏 |
 | `output_tokens` | 同上 | `"Output: {tokens} tok"` | `Output: 4.5k tok`（上一輪的輸出） | 同上 |
 | `cache_countdown` | `{left}`（剩餘比門檻多 ok、門檻內 warn、過期寫 `expired` 用 crit） | `"Cache {left}"` | `Cache 45m`、`Cache 4m30s`（10 分鐘內寫到秒）、`Cache expired` | 主對話還沒送出過請求時隱藏 |
 
@@ -205,7 +218,7 @@ desktop app 內建的 `cc-plugin-sec-default` 排在前面且不往下傳，訂�
 - rate limit 的倒數規則同經典狀態列：沒有重置時間就不畫 `(in ...)`，已經過了寫 `(in now)`。
 - `context_used_percentage` 與 `context_tokens` 相鄰、中間不放 `"|"`，就是經典狀態列的
   `Ctx 42% (4.5k input tokens)`。
-- 門檻（`< 60` ok、`60–80` warn、`>= 80` crit）同經典狀態列的 `threshold_color`；effort 等級色同 `effort_color`。
+- 預設門檻（`< 60` ok、`60–80` warn、`>= 80` crit）同經典狀態列的 `threshold_color`，可改（見〈門檻〉）；effort 等級色同 `effort_color`。
 - 上一輪 token：主對話每一輪結束（`turn.complete`）時記下它的 `usage`（存在 `$.state`），寫入就重繪；
   子 agent 的那一輪不算，被中斷或 API 錯誤而沒有 usage 的那一輪保留上一輪的數字。
 - `session_duration` 只在重繪時更新（每一輪結束、用量變動、git 有變動），session 閒置時不會自己跳秒。
