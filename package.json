@@ -1,6 +1,7 @@
 {
   "private": true,
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "format": "bun fmt 'scripts/**/*.ts' 'claude/**/*.{ts,tsx}'",
     "format:check": "bun run format --check"
   },
