@@ -100,7 +100,8 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
 // Input: $, default config (used to check field types); returns: that section (wrongly typed fields removed);
 // returns {} when the file is missing, broken, or the section is not an object (the latter two log one line naming the path).
 async function readUserSection($: EngineInterface, defaults: Settings) {
-  const home = await $.env.get('HOME')
+  // Windows sets USERPROFILE, not HOME (HOME only exists there under Git Bash/WSL).
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
   if (home === undefined) return {}
   const path = `${home}/.claude/agent-dev-tools.json`
   if (!(await $.fs.exists(path))) return {}
