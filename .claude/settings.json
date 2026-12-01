@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/format-on-edit.ts\"" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/check-version-bump.ts\"" }]
+      }
+    ]
+  }
+}

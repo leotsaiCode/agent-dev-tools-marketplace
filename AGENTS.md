@@ -47,4 +47,5 @@ Tests (`tests/allowlist.test.ts`) use `claude-code/testing` to stub `fs.read`, `
 - Update the plugin README in the same change when behavior or settings change.
 - Don't write runtime state into a plugin folder (installed copies under `~/.claude/plugins/cache/` are replaced on update).
 - Commit `tsconfig.json`, not `.claude-plugin/types/`.
+- Put only single-choice toggles in `~/.claude/settings.json`; structured plugin config goes in `~/.claude/agent-dev-tools.json`, one top-level key per plugin.
 - Commit messages: Conventional Commits in English, `<type>(<scope>): <description>`, scope = plugin name.
