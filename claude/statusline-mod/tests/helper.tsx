@@ -64,6 +64,8 @@ export type FakeEngineOptions = {
   ownsClock?: boolean
   cwd?: string
   repo?: FakeRepo
+  // Which variable carries the home directory; 'USERPROFILE' stands in for Windows. Default 'HOME'.
+  homeVar?: 'HOME' | 'USERPROFILE'
 }
 // Default usage when none is given: the session starts at time 0, context has no reading yet, no rate limits or cost.
 const EMPTY_USAGE: SessionUsage = { startedAt: 0, context: { window: 200_000 }, rateLimits: [] }
@@ -96,7 +98,7 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
     return undefined
   }
   // Home directory (the shared config file lives under it).
-  mock.env(on, { HOME })
+  mock.env(on, { [options.homeVar ?? 'HOME']: HOME })
   // Whether a file exists: the shared config file follows options, everything else never exists.
   // Input: $ (unused), e (path); returns: { value: whether it exists }.
   on('fs.exists', (_, e) => ({ value: e.path === SHARED_CONFIG_PATH && sharedText() !== undefined }))
