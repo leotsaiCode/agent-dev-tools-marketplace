@@ -1,6 +1,6 @@
 {
   "name": "statusline-mod",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Mod statusline: configurable rows of model, git, usage and cache elements above or below the terminal prompt, or in a surface-managed pane. Desktop and VS Code support above-prompt or pane placement.",
   "author": {
     "name": "leotsaiCode"
