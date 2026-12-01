@@ -1,6 +1,7 @@
 {
   "private": true,
   "scripts": {
+    "prepare": "git config hook.format-check.command .githooks/pre-push && git config hook.format-check.event pre-push",
     "format": "bun fmt 'scripts/**/*.ts' 'claude/**/*.{ts,tsx}'",
     "format:check": "bun run format --check"
   },

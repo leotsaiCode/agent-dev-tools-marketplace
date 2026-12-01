@@ -1,0 +1,6 @@
+#!/bin/sh
+# Block the push when formatting differs from `bun fmt`; same check CI runs.
+# GUI git clients may not load the shell profile that puts bun on PATH.
+PATH="$HOME/.bun/bin:$PATH"
+command -v bun >/dev/null || { echo "pre-push: bun not found on PATH" >&2; exit 1; }
+bun run format:check || { echo "pre-push: run 'bun run format' and commit the result" >&2; exit 1; }
