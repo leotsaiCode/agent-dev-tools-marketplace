@@ -379,3 +379,13 @@ test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新�
   expect(await rowTexts(after)).toEqual(['Opus 4.5 | ?oops'])
   await after.unmount()
 })
+
+test(
+  'Given only USERPROFILE is set (Windows, no HOME), when the statusline draws, then it still reads the shared config',
+  { options: ALL_ON },
+  async ($, on) => {
+    fakeEngine(on, { config: MODEL_EVERYWHERE, homeVar: 'USERPROFILE' })
+
+    expect((await drawnOnEverySurface($)).desktop).toEqual(['Opus 4.5'])
+  },
+)
