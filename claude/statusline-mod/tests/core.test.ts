@@ -381,7 +381,7 @@ test('給定設定檔在兩次重繪之間被改，當再次重繪，則重新�
 })
 
 test(
-  '給定只有 USERPROFILE 沒有 HOME（Windows），當畫狀態列，則仍讀到共用設定檔',
+  'Given only USERPROFILE is set (Windows, no HOME), when the statusline draws, then it still reads the shared config',
   { options: ALL_ON },
   async ($, on) => {
     fakeEngine(on, { config: MODEL_EVERYWHERE, homeVar: 'USERPROFILE' })
