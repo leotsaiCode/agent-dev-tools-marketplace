@@ -389,3 +389,22 @@ test(
     expect((await drawnOnEverySurface($)).desktop).toEqual(['Opus 4.5'])
   },
 )
+
+test('Given the shared config file is unchanged, when the statusline redraws, then the file is read only once', async ($, on) => {
+  const options = { config: { rows: { desktop: [['model']] } } as unknown }
+  const { reads } = fakeEngine(on, options)
+  const sharedReads = () => reads.filter(path => path === SHARED_CONFIG_PATH).length
+
+  for (let redraw = 0; redraw < 3; redraw++) {
+    const ui = await mountBand($, 'desktop')
+    expect(await rowTexts(ui)).toEqual(['Opus 4.5'])
+    await ui.unmount()
+  }
+  expect(sharedReads()).toBe(1)
+
+  options.config = { rows: { desktop: [['model', 'model']] } }
+  const ui = await mountBand($, 'desktop')
+  expect(await rowTexts(ui)).toEqual(['Opus 4.5 Opus 4.5'])
+  await ui.unmount()
+  expect(sharedReads()).toBe(2)
+})

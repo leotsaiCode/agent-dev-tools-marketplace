@@ -1,5 +1,5 @@
 // The single entry point for config: reads the `statusline-mod` section of the user's shared config file (~/.claude/agent-dev-tools.json),
-// and deep-merges it over the plugin's bundled defaults (defaults.ts) (objects merge key by key; arrays and scalars are replaced wholesale). Re-read on every redraw.
+// and deep-merges it over the plugin's bundled defaults (defaults.ts) (objects merge key by key; arrays and scalars are replaced wholesale). Re-read only when the file changes (see loadSettings).
 // When broken or wrongly typed it only falls back to the defaults and writes one log line, never throwing.
 import type { EngineInterface } from 'claude-code'
 
@@ -97,14 +97,9 @@ function dropWrongFields($: EngineInterface, path: string, defaults: Settings, s
 }
 
 // Read this plugin's section of the shared config file.
-// Input: $, default config (used to check field types); returns: that section (wrongly typed fields removed);
-// returns {} when the file is missing, broken, or the section is not an object (the latter two log one line naming the path).
-async function readUserSection($: EngineInterface, defaults: Settings) {
-  // Windows sets USERPROFILE, not HOME (HOME only exists there under Git Bash/WSL).
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-  if (home === undefined) return {}
-  const path = `${home}/.claude/agent-dev-tools.json`
-  if (!(await $.fs.exists(path))) return {}
+// Input: $, the file path, default config (used to check field types); returns: that section (wrongly typed fields removed);
+// returns {} when the file is broken or the section is not an object (both log one line naming the path).
+async function readUserSection($: EngineInterface, path: string, defaults: Settings) {
   let raw: unknown
   try {
     raw = JSON.parse(await $.fs.read(path))
@@ -125,8 +120,34 @@ async function readUserSection($: EngineInterface, defaults: Settings) {
   return dropWrongFields($, path, defaults, section)
 }
 
+// The last merged config and the file version it came from; like .NET's IOptionsMonitor, the file is re-read only when it changes.
+// Module variables start over after hot reload, so the first redraw reads the file again.
+let cachedSettings: { version: string; settings: Settings } | undefined
+
+// The shared config file's version: path, mtime and size, or `missing:<path>` when it does not exist (or there is no home directory).
+// shortcut: two saves within the same millisecond with the same size look unchanged; add a content hash if that ever matters.
+// Input: $, the file path (undefined when there is no home directory); returns: the version string.
+async function fileVersion($: EngineInterface, path: string | undefined) {
+  if (path === undefined) return 'missing:'
+  try {
+    const stat = await $.fs.stat(path)
+    return `${path}:${stat.mtimeMs}:${stat.size}`
+  } catch {
+    return `missing:${path}`
+  }
+}
+
 // Read the config to use for this redraw: the defaults merged with the user's section.
-// Input: $; returns: the merged config.
+// Each call costs one stat; the file is read and merged again only when its version changed.
+// Input: $; returns: the merged config (shared between calls, so callers must not mutate it).
 export async function loadSettings($: EngineInterface): Promise<Settings> {
-  return deepMerge(DEFAULTS, await readUserSection($, DEFAULTS)) as Settings
+  // Windows sets USERPROFILE, not HOME (HOME only exists there under Git Bash/WSL).
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+  const path = home === undefined ? undefined : `${home}/.claude/agent-dev-tools.json`
+  const version = await fileVersion($, path)
+  if (cachedSettings?.version === version) return cachedSettings.settings
+  const section = path === undefined || version.startsWith('missing:') ? {} : await readUserSection($, path, DEFAULTS)
+  const settings = deepMerge(DEFAULTS, section) as Settings
+  cachedSettings = { version, settings }
+  return settings
 }

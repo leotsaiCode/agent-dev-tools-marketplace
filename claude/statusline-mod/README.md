@@ -35,7 +35,7 @@ Set these in `/config`, or with `/plugin configure statusline-mod@agent-dev-tool
 
 ## Layout and colors (`~/.claude/agent-dev-tools.json`)
 
-Put your settings under the `statusline-mod` key. The plugins in this marketplace share this file, one key per plugin. Set only what you want to change; everything else uses the defaults in [`hooks/defaults.ts`](hooks/defaults.ts), which you can copy as a template. The file is re-read on every redraw, so saved changes show up right away.
+Put your settings under the `statusline-mod` key. The plugins in this marketplace share this file, one key per plugin. Set only what you want to change; everything else uses the defaults in [`hooks/defaults.ts`](hooks/defaults.ts), which you can copy as a template. Each redraw checks the file's modification time and re-reads it only when it changed, so saved changes show up right away.
 
 ```json
 {
@@ -156,7 +156,7 @@ In a template, `{name}` is a value and everything else is label text. When a val
 
 - `input_tokens`, `cache_read_tokens`, `cache_hit_rate` and `output_tokens` show the last finished turn of the main conversation. `cache_hit_rate` is `cache_read / (input + cache_creation + cache_read)`.
 - Put `cache_hit_rate` right after `cache_read_tokens` to get `Cache: 30.0k tok (95%)`, and `context_tokens` right after `context_used_percentage` to get `Ctx 42% (4.5k input tokens)`.
-- Git elements refresh every 5 seconds and at the end of each turn. `session_duration` updates only when the statusline redraws, not every second.
+- Git elements refresh every 5 seconds and at the end of each turn. When no shown surface uses git (no git element, and no action using `{repo_root}`, `{remote_url}` or `{branch}`), git is never run. `session_duration` updates only when the statusline redraws, not every second.
 - `cache_countdown` counts from when the last request was sent. When it enters `cache_warn_minutes`, you get one system notification for that request (not while a turn is running, and not when the cache lifetime is no longer than the warning time). Notifications are sent even when the statusline is not shown. Background summaries can refresh the cache without notice, so it may show `expired` early.
 
 ## Development
@@ -185,7 +185,7 @@ bunx -p typescript@5.6.3 tsc -p ./claude/statusline-mod
 - Element functions don't take `$` (it may only be passed to top-level or imported functions); calling `$` inside a closure such as a button's `onPress` is fine.
 - `PostToolUse` / `Stop` are not subscribed: the desktop app's `cc-plugin-sec-default` runs first and doesn't pass them on, so the hook would never fire and would show a "hook was skipped" notice each time. Effort and the cache countdown start come from `turn.step` (main conversation only).
 - Model names: the engine only gives the ID; `prettyModelName` turns `claude-opus-5-5` into `Opus 5.5` (`[1m]` → ` (1M)`).
-- Git: `rev-parse --show-toplevel`, `status --porcelain=v2 --branch -uall`, `remote get-url origin`; polled every 5 s (started on `session.start` or the first redraw) and at `turn.complete`, redrawing only on change. Cache countdown redraws every 10 s while idle; before the first response there is no rate-limit data, so the account is briefly treated as an API key.
+- Git: `rev-parse --show-toplevel`, `status --porcelain=v2 --branch -uall`, `remote get-url origin`, all with `--no-optional-locks` so polling never takes `.git/index.lock`; polled every 5 s and at `turn.complete` only while a shown surface's rows need git (started or stopped on each redraw), redrawing only on change. Cache countdown redraws every 10 s while idle; before the first response there is no rate-limit data, so the account is briefly treated as an API key.
 
 Tests reuse `tests/helper.tsx` (mock git, `open`, clock, HOME and shared config). Expected colors (`COLORS`) are hand-written on purpose, not derived from `DEFAULTS`. Name tests "Given …, when …, then …".
 

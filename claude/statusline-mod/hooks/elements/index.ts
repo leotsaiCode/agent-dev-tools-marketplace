@@ -12,7 +12,7 @@
 import type { EngineInterface, On } from 'claude-code'
 
 import type { ElementTable } from '../core'
-import { loadGitElements, refreshGitAndRedraw, startGitPolling } from './git'
+import { loadGitElements, refreshGitAndRedraw } from './git'
 import { loadCacheElements, recordRequest, recordTurnEnd, startCacheTimer } from './cache'
 import { loadModelElements, recordEffort } from './model'
 import { loadUsageElements, recordTurnUsage, trackUsage } from './usage'
@@ -51,9 +51,9 @@ export function trackElements(on: On) {
   })
 }
 
-// What each group does when the session starts (start git polling and the cache countdown's 10-second timer); called by the single session.start hook in register.tsx.
+// What each group does when the session starts (start the cache countdown's 10-second timer); called by the single session.start hook in register.tsx.
+// Git polling is not started here: drawStatusline starts it on the first redraw whose rows need git (see setGitNeeded).
 // Input: $; returns: nothing.
 export function startElements($: EngineInterface) {
-  startGitPolling($)
   startCacheTimer($)
 }

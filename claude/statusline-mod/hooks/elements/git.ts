@@ -1,7 +1,7 @@
 // The git element group: current_dir, repo_name, remote_repo_name, branch, no_git, file_changes.
 // Text templates are fixed in TEMPLATES in core.tsx, colors come from the configured colors, and the rules follow the classic statusline (claude/statusline/src/statusline.rs), without Nerd Font icons.
-// Git info is fetched with $.process.run and cached in a module variable, refetched every 5 seconds and at the end of every conversation turn, and redrawn only when it changes.
-import type { EngineInterface } from 'claude-code'
+// Git info is fetched with $.process.run and cached in a module variable, refetched every 5 seconds and at the end of every conversation turn while a shown surface needs it (see setGitNeeded), and redrawn only when it changes.
+import type { EngineInterface, Timer } from 'claude-code'
 
 import { type ElementTable, labelValue, type Value } from '../core'
 
@@ -27,8 +27,14 @@ const REFRESH_MS = 5000
 
 // Cache: undefined if never fetched; null if fetched but not inside a repo.
 let cached: GitInfo | null | undefined
-// Whether the 5-second polling has started (see startGitPolling).
-let isPolling = false
+// The running 5-second poll, or null when no shown surface needs git (see setGitNeeded).
+let poll: Timer | null = null
+// Surfaces whose rows currently need git info; git runs only while this is not empty.
+const surfacesNeedingGit = new Set<string>()
+
+// Elements that draw git info. An element whose action target uses a git variable also needs git (see usesGit).
+const GIT_ELEMENTS = new Set(['repo_name', 'remote_repo_name', 'branch', 'no_git', 'file_changes'])
+const GIT_VARIABLES = /\{(repo_root|remote_url|branch)\}/
 
 // Run one git command (in the session's current directory).
 // Input: $ and the arguments after git; returns: the stdout with leading and trailing whitespace trimmed on success, or null on failure or if git cannot run.
@@ -94,29 +100,51 @@ async function refreshGitInfo($: EngineInterface): Promise<boolean> {
 }
 
 // Get the current git info (shared by the elements and the #30 action buttons): use the cache if present, and only run git the first time.
-// Input: $; returns: GitInfo, or null when not inside a repo.
+// While nothing needs git it never runs git and returns null (the cache notification then falls back to the current directory's name).
+// Input: $; returns: GitInfo, or null when not inside a repo or git is not needed.
 export async function readGitInfo($: EngineInterface): Promise<GitInfo | null> {
-  if (cached === undefined) await refreshGitInfo($)
+  if (cached === undefined && poll !== null) await refreshGitInfo($)
   return cached ?? null
 }
 
 // Refetch git info immediately and redraw the statusline if it changed. Shared by the 5-second polling and the turn.complete hook in elements/index.ts
-// (the user may have switched branches when a turn ended).
+// (the user may have switched branches when a turn ended). Does nothing while git is not needed.
 // Input: $; returns: nothing (waits for git to finish).
 export async function refreshGitAndRedraw($: EngineInterface) {
+  if (poll === null) return
   if (await refreshGitInfo($)) $.ui.invalidate('ui.render')
 }
 
-// Start calling refreshGitAndRedraw every 5 seconds, only once.
-// Called by startElements (session.start) in elements/index.ts, and also on the first redraw (loadGitElements),
-// so polling starts even if the mod is loaded mid-session and session.start never ran.
-// On hot reload the engine discards the old environment's timers and the module variable isPolling also starts again from false, so the next call starts it again.
-// Input: $; returns: nothing.
-export function startGitPolling($: EngineInterface) {
-  if (isPolling) return
-  isPolling = true
-  // Fires every 5 seconds. Input: none; returns: the Promise from refreshGitAndRedraw.
-  $.clock.every(REFRESH_MS, () => refreshGitAndRedraw($))
+// Whether a surface's rows need git: a git element, or an element whose action target uses {repo_root}, {remote_url} or {branch}.
+// Input: the surface's rows, the merged elements config; returns: whether git info is needed.
+export function usesGit(rows: unknown[][], elements: Record<string, unknown>) {
+  // Whether one row item needs git. Input: item; returns: whether it does.
+  const needsGit = (item: unknown) => {
+    if (typeof item !== 'string') return false
+    if (GIT_ELEMENTS.has(item)) return true
+    const options = elements[item] as { action?: unknown; url?: unknown; folder?: unknown } | undefined
+    const target = typeof options?.url === 'string' ? options.url : options?.folder
+    return options?.action === true && typeof target === 'string' && GIT_VARIABLES.test(target)
+  }
+  return rows.some(row => row.some(needsGit))
+}
+
+// Record whether a surface needs git, then start or stop the 5-second polling. Called by drawStatusline on every redraw,
+// so polling follows config changes and also starts when the mod is loaded mid-session (no session.start).
+// Stopping clears the cache, so the first redraw that needs git again fetches fresh info.
+// On hot reload the engine stops the old timers and these module variables start over, so the next redraw starts polling again.
+// Input: $, surface name, whether its rows need git; returns: nothing.
+export function setGitNeeded($: EngineInterface, surface: string, isNeeded: boolean) {
+  if (isNeeded) surfacesNeedingGit.add(surface)
+  else surfacesNeedingGit.delete(surface)
+  if (surfacesNeedingGit.size > 0 && poll === null) {
+    // Fires every 5 seconds. Input: none; returns: the Promise from refreshGitAndRedraw.
+    poll = $.clock.every(REFRESH_MS, () => refreshGitAndRedraw($))
+  } else if (surfacesNeedingGit.size === 0 && poll !== null) {
+    poll.cancel()
+    poll = null
+    cached = undefined
+  }
 }
 
 // Take the last path segment (the directory name). Input: path; returns: name (the root `/` is returned unchanged).
@@ -133,9 +161,8 @@ function countValue(count: number, color: string): Value | null {
 // Get the data this element group needs and return a table of element name -> implementation (merged into the full table by elements/index.ts).
 // Input: $; returns: the five elements current_dir ({dir}), repo_name ({repo}), remote_repo_name ({remote_repo}), branch ({branch}),
 // file_changes ({staged}, {modified}, {untracked}).
-// Outside a repo, everything except current_dir is hidden. The first call also starts the 5-second polling (see startGitPolling).
+// Outside a repo, everything except current_dir is hidden.
 export async function loadGitElements($: EngineInterface): Promise<ElementTable> {
-  startGitPolling($)
   const cwd = await $.session.cwd()
   const git = await readGitInfo($)
 

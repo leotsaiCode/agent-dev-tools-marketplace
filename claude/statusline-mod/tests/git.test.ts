@@ -322,3 +322,64 @@ test('給定在 repo 裡，當畫 no_git，則隱藏', { options: ALL_ON }, asyn
   expect(await rowTexts(ui)).toEqual(['main'])
   await ui.unmount()
 })
+
+// A fake repo that counts how many times `git status` ran (fakeGit reads `status` only for that command).
+// Input: the status text; returns: { repo, runs } where runs() is the count so far.
+function countingRepo(status: string) {
+  let count = 0
+  const repo = {
+    root: '/work/app',
+    get status() {
+      count++
+      return status
+    },
+  }
+  return { repo, runs: () => count }
+}
+
+test('Given rows with no git element, when the statusline draws and time passes, then git never runs', { options: ALL_ON }, async ($, on) => {
+  const clock = mock.clock(on)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const { repo, runs } = countingRepo('# branch.head main\n')
+  fakeEngine(on, { ownsClock: true, config: everySurface([['model', 'current_dir']]), repo })
+
+  const ui = await mountBand($, 'desktop')
+  await clock.advance(15000)
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'turn-1', reason: 'answer' })
+  expect(runs()).toBe(0)
+  await ui.unmount()
+})
+
+test('Given a non-git element whose action url uses {remote_url}, when the statusline draws, then git is polled', { options: ALL_ON }, async ($, on) => {
+  const clock = mock.clock(on)
+  const { repo, runs } = countingRepo('# branch.head main\n')
+  fakeEngine(on, {
+    ownsClock: true,
+    config: { ...everySurface([['cost']]), elements: { cost: { action: true, url: '{remote_url}/settings' } } },
+    repo,
+  })
+
+  const ui = await mountBand($, 'desktop')
+  expect(runs()).toBe(1)
+  await clock.advance(5000)
+  expect(runs()).toBe(2)
+  await ui.unmount()
+})
+
+test('Given the rows stop using git, when the statusline redraws, then polling stops', { options: ALL_ON }, async ($, on) => {
+  const clock = mock.clock(on)
+  const { repo, runs } = countingRepo('# branch.head main\n')
+  const options = { ownsClock: true, config: everySurface([['branch']]) as unknown, repo }
+  fakeEngine(on, options)
+
+  const first = await mountBand($, 'desktop')
+  expect(await rowTexts(first)).toEqual(['main'])
+  await first.unmount()
+
+  options.config = everySurface([['model']])
+  const second = await mountBand($, 'desktop')
+  const before = runs()
+  await clock.advance(15000)
+  expect(runs()).toBe(before)
+  await second.unmount()
+})
