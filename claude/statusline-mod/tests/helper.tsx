@@ -157,9 +157,9 @@ function fakeGit(repo: FakeRepo | undefined, argv: readonly string[]) {
   const fail = { ...base, exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' }
   const args = argv.join(' ')
   if (repo === undefined) return fail
-  if (args === 'git rev-parse --show-toplevel') return ok(`${repo.root}\n`)
-  if (args === 'git remote get-url origin') return repo.remote === undefined ? fail : ok(`${repo.remote}\n`)
-  if (args === 'git status --porcelain=v2 --branch -uall') return ok(repo.status)
+  if (args === 'git --no-optional-locks rev-parse --show-toplevel') return ok(`${repo.root}\n`)
+  if (args === 'git --no-optional-locks remote get-url origin') return repo.remote === undefined ? fail : ok(`${repo.remote}\n`)
+  if (args === 'git --no-optional-locks status --porcelain=v2 --branch -uall') return ok(repo.status)
   throw new Error(`fakeGit: 沒有假資料的指令 ${args}`)
 }
 

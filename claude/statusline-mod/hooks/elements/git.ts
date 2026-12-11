@@ -34,7 +34,8 @@ let isPolling = false
 // Input: $ and the arguments after git; returns: the stdout with leading and trailing whitespace trimmed on success, or null on failure or if git cannot run.
 async function runGit($: EngineInterface, args: string[]): Promise<string | null> {
   try {
-    const result = await $.process.run(['git', ...args])
+    // --no-optional-locks: background polling must not take .git/index.lock and break the user's own git commands.
+    const result = await $.process.run(['git', '--no-optional-locks', ...args])
     return result.exitCode === 0 ? result.stdout.trim() : null
   } catch {
     return null
