@@ -24,7 +24,7 @@ export const DEFAULTS = {
     ],
     vscode: [
       ['remote_repo_name', '|', 'branch', '|', 'file_changes'],
-      ['context_used_percentage', 'context_tokens'],
+      ['context_used_percentage', 'context_tokens', '|', 'cache_read_tokens', 'cache_hit_rate'],
       ['five_hour', '|', 'seven_day'],
       ['cost', 'session_duration', 'output_tokens'],
     ],

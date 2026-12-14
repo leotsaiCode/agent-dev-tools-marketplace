@@ -149,13 +149,13 @@ In a template, `{name}` is a value and everything else is label text. When a val
 | `seven_day` | `["7d {percent}%", "(in {reset})"]` | `7d 85% (in 3d5h)` | Same as above |
 | `session_duration` | `"Session: {duration}"` | `Session: 1h5m` | — |
 | `input_tokens` | `"Input: {tokens} tok"` | `Input: 1.2k tok` | Hidden until a turn has finished |
-| `cache_read_tokens` | `"Cache: {tokens} tok"` | `Cache: 30.0k tok` | Same as above |
+| `cache_read_tokens` | `"Cache {tokens}"` | `Cache 30.0k` | Same as above |
 | `cache_hit_rate` | `"({percent}%)"` | `(95%)` | Same as above |
 | `output_tokens` | `"Output: {tokens} tok"` | `Output: 4.5k tok` | Same as above |
 | `cache_countdown` | `"Cache {left}"` | `Cache 45m`, `Cache 4m30s`, `Cache expired` | Hidden until the first message is sent |
 
 - `input_tokens`, `cache_read_tokens`, `cache_hit_rate` and `output_tokens` show the last finished turn of the main conversation. `cache_hit_rate` is `cache_read / (input + cache_creation + cache_read)`.
-- Put `cache_hit_rate` right after `cache_read_tokens` to get `Cache: 30.0k tok (95%)`, and `context_tokens` right after `context_used_percentage` to get `Ctx 42% (4.5k input tokens)`.
+- Put `cache_hit_rate` right after `cache_read_tokens` to get `Cache 30.0k (95%)`, and `context_tokens` right after `context_used_percentage` to get `Ctx 42% (4.5k input tokens)`.
 - Git elements refresh every 5 seconds and at the end of each turn. When no shown surface uses git (no git element, and no action using `{repo_root}`, `{remote_url}` or `{branch}`), git is never run. `session_duration` updates only when the statusline redraws, not every second.
 - `cache_countdown` counts from when the last request was sent. When it enters `cache_warn_minutes`, you get one system notification for that request (not while a turn is running, and not when the cache lifetime is no longer than the warning time). Notifications are sent even when the statusline is not shown. Background summaries can refresh the cache without notice, so it may show `expired` early.
 

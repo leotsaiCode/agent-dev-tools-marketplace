@@ -250,7 +250,7 @@ test(
       cache_creation_input_tokens: 500,
       output_tokens: 4567,
     })
-    expect(await rowTexts(ui)).toEqual(['Input: 1.2k tok | Cache: 30.0k tok (95%) | Output: 4.5k tok | Opus 4.5'])
+    expect(await rowTexts(ui)).toEqual(['Input: 1.2k tok | Cache 30.0k (95%) | Output: 4.5k tok | Opus 4.5'])
     expect(await textColors(ui)).toContainEqual(['4.5k', COLORS.label])
 
     await sendTurn(
@@ -258,7 +258,7 @@ test(
       { input_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 1, output_tokens: 1 },
       'agent-1',
     )
-    expect(await rowTexts(ui)).toEqual(['Input: 1.2k tok | Cache: 30.0k tok (95%) | Output: 4.5k tok | Opus 4.5'])
+    expect(await rowTexts(ui)).toEqual(['Input: 1.2k tok | Cache 30.0k (95%) | Output: 4.5k tok | Opus 4.5'])
     await ui.unmount()
   },
 )
@@ -328,12 +328,12 @@ test(
         output_tokens: 1,
       })
       const percent = String(read / 10)
-      expect(await rowTexts(ui)).toEqual([`Cache: ${read} tok | (${percent}%)`])
+      expect(await rowTexts(ui)).toEqual([`Cache ${read} | (${percent}%)`])
       expect(await textColors(ui)).toContainEqual([percent, color])
     }
 
     await sendTurn($, { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 })
-    expect(await rowTexts(ui)).toEqual(['Cache: 0 tok'])
+    expect(await rowTexts(ui)).toEqual(['Cache 0'])
     await ui.unmount()
   },
 )
@@ -409,3 +409,22 @@ test('給定門檻值不是數字，當畫門檻元素，則該切點退回預�
   expect(logs[0]).toContain('elements.context_used_percentage.thresholds.warn')
   await ui.unmount()
 })
+
+test(
+  'Given a finished turn and the default VS Code rows, when the statusline draws, then the cache read and hit rate sit right of the context',
+  { options: ALL_ON },
+  async ($, on) => {
+    fakeEngine(on, { usage: { startedAt: 0, context: { window: 200_000, percent: 42, tokens: 84_000 }, rateLimits: [] } })
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+
+    await sendTurn($, {
+      input_tokens: 1234,
+      cache_read_input_tokens: 30_000,
+      cache_creation_input_tokens: 500,
+      output_tokens: 4567,
+    })
+    const pane = await mountStatusline($, 'vscode')
+    expect(await rowTexts(pane)).toContain('Ctx 42% (84.0k input tokens) | Cache 30.0k (95%)')
+    await pane.unmount()
+  },
+)
