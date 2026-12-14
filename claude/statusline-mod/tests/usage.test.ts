@@ -414,7 +414,9 @@ test(
   'Given a finished turn and the default VS Code rows, when the statusline draws, then the cache read and hit rate sit right of the context',
   { options: ALL_ON },
   async ($, on) => {
-    fakeEngine(on, { usage: { startedAt: 0, context: { window: 200_000, percent: 42, tokens: 84_000 }, rateLimits: [] } })
+    fakeEngine(on, {
+      usage: { startedAt: 0, context: { window: 200_000, percent: 42, tokens: 84_000 }, rateLimits: [] },
+    })
     on('turn.complete', (_, e) => ({ text: e.answer }))
 
     await sendTurn($, {
