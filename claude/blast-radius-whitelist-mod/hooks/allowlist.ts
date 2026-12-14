@@ -42,7 +42,7 @@ type SettingsShape = {
 
 // A target or folder made only of these can't expand to something else in the
 // shell (no ~, $, `, quotes, braces, ?, [ ], redirects, & or spaces).
-const SAFE_PATH = /^[A-Za-z0-9._@%+,:=*\/-]+$/;
+export const SAFE_PATH = /^[A-Za-z0-9._@%+,:=*\/-]+$/;
 
 // ---- Reading rules --------------------------------------------------------
 

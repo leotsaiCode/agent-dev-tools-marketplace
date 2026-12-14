@@ -10,7 +10,7 @@
     {
       "name": "blast-radius-whitelist-mod",
       "source": "./claude/blast-radius-whitelist-mod",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "description": "Blast Radius fork: holds risky shell commands, but skips rm commands whose every target an rm rule in ~/.claude/settings.json allows (blastRadiusAllow when set, else permissions.allow)."
     },
     {

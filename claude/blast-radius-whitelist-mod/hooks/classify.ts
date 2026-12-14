@@ -6,7 +6,7 @@
 // What counts as risky: reads a Bash command line by text and returns the
 // first risky segment. Pure functions, no `$`.
 
-import { isAllowlistedRm, type Allowlist } from "./allowlist.js";
+import { isAllowlistedRm, SAFE_PATH, type Allowlist } from "./allowlist.js";
 
 // ---- Types ----------------------------------------------------------------
 
@@ -69,9 +69,20 @@ export function classify(command: string, allow: Allowlist | null = null): Risk 
   const scopes: Array<string | null> = []; // dir to restore when a ( subshell ) closes
   const pushed: Array<string | null> = []; // pushd stack, for popd
 
-  for (const raw of command.split(/&&|\|\||;|\||\n/)) {
+  const vars = new Map<string, string>(); // VAR=/path set earlier on the line, for $VAR in rm targets
+  // Odd indexes are the separators, kept to tell whether an assignment always runs.
+  const parts = command.split(/(&&|\|\||;|\||\n)/);
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const raw = parts[i]!;
     const opens = countSubshellOpens(raw);
     const closes = countSubshellCloses(raw);
+    const before = parts[i - 1];
+    const after = parts[i + 1];
+    const alwaysRuns = (before === undefined || before === ";" || before === "\n") && after !== "|" && after !== "||";
+    if (alwaysRuns && opens === 0 && scopes.length === 0) {
+      recordAssignment(raw, command, vars);
+    }
     for (let k = 0; k < opens; k += 1) {
       scopes.push(dir);
     }
@@ -80,6 +91,9 @@ export function classify(command: string, allow: Allowlist | null = null): Risk 
     if (result !== null && "cd" in result) {
       dir = result.cd;
     } else if (result !== null) {
+      if (result.kind === "rm" && !raw.includes("'")) {
+        result.targets = result.targets.map((t) => expandVars(t, vars));
+      }
       const isAllowed = allow !== null && isAllowlistedRm(result, allow);
       if (!isAllowed) {
         return result;
@@ -102,6 +116,35 @@ function countSubshellCloses(segment: string): number {
   // Trailing redirects and & don't hide a closing ) : `(cd sub && make) > log`.
   const tail = segment.replace(/(?:\s*(?:\d*>>?|&>>?|<)\s*\S+|\s*&)+\s*$/, "");
   return tail.match(/\)+\s*$/)?.[0].trim().length ?? 0;
+}
+
+// ---- Variables ------------------------------------------------------------
+
+/**
+ * Remembers `VAR=/path` (or `export VAR="/path"`) when the value can't expand
+ * and the name appears nowhere else on the line except as `$VAR` / `${VAR}`,
+ * so no loop, `read`, `unset` or second assignment can change it.
+ */
+function recordAssignment(segment: string, command: string, vars: Map<string, string>): void {
+  const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=("?)([^"\s]*)\2\s*$/.exec(segment);
+  if (m === null) {
+    return;
+  }
+  const [, name, , value] = m as unknown as [string, string, string, string];
+  if (!SAFE_PATH.test(value) || value.includes("*")) {
+    return;
+  }
+  const mentions = [...command.matchAll(new RegExp(`(\\$\\{?)?\\b${name}\\b`, "g"))];
+  if (mentions.filter((x) => x[1] === undefined).length === 1) {
+    vars.set(name, value);
+  }
+}
+
+/** `$VAR` and `${VAR}` replaced by remembered values; unknown ones are left, so the target stays unsafe. */
+function expandVars(word: string, vars: Map<string, string>): string {
+  return word.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (all, braced, bare) => {
+    return vars.get(braced ?? bare) ?? all;
+  });
 }
 
 // ---- One segment ----------------------------------------------------------
