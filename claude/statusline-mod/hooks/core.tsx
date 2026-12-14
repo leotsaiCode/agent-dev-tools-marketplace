@@ -5,6 +5,7 @@ import type { EngineInterface, PluginOptions, RenderInput } from 'claude-code'
 import { type Action, loadActionVars, resolveAction } from './actions'
 import { loadSettings, logOnce } from './config'
 import { loadElements } from './elements'
+import { setGitNeeded, usesGit } from './elements/git'
 import { positionStrategy } from './positions'
 
 // The value of one placeholder (`{name}` in a template).
@@ -77,7 +78,7 @@ const TEMPLATES: Record<string, string[]> = {
   seven_day: ['7d {percent}%', '(in {reset})'],
   session_duration: ['Session: {duration}'],
   input_tokens: ['Input: {tokens} tok'],
-  cache_read_tokens: ['Cache: {tokens} tok'],
+  cache_read_tokens: ['Cache {tokens}'],
   cache_hit_rate: ['({percent}%)'],
   output_tokens: ['Output: {tokens} tok'],
   cache_countdown: ['Cache {left}'],
@@ -293,6 +294,7 @@ export async function drawStatusline($: EngineInterface, e: RenderInput, options
   if (e.component !== strategy.component) return null
   const settings = await loadSettings($)
   const rows = settings.rows[e.surface]
+  setGitNeeded($, e.surface, rows !== undefined && usesGit(rows, settings.elements))
   if (rows === undefined) return null
   const config = { surface: e.surface, rows, elements: settings.elements }
   return drawRows($, e, config, await loadElements($), settings.colors, strategy)

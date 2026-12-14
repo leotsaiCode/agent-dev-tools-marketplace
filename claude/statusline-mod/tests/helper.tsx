@@ -75,6 +75,13 @@ const EMPTY_USAGE: SessionUsage = { startedAt: 0, context: { window: 200_000 }, 
 // status: output of `git status --porcelain=v2 --branch -uall`.
 export type FakeRepo = { root: string; remote?: string; status: string }
 
+// Fake mtime per distinct file text: new text gets a new mtime, the same text keeps its mtime.
+const mtimes = new Map<string, number>()
+function mtimeOf(text: string) {
+  if (!mtimes.has(text)) mtimes.set(text, mtimes.size + 1)
+  return mtimes.get(text)!
+}
+
 // Turn the shared config file's content into file text: a string as is, anything else as JSON.
 // Input: content; returns: text.
 function fileText(content: unknown) {
@@ -102,6 +109,13 @@ export function fakeEngine(on: On, options: FakeEngineOptions = {}) {
   // Whether a file exists: the shared config file follows options, everything else never exists.
   // Input: $ (unused), e (path); returns: { value: whether it exists }.
   on('fs.exists', (_, e) => ({ value: e.path === SHARED_CONFIG_PATH && sharedText() !== undefined }))
+  // Stat a file: the shared config file gets an mtime that changes whenever its text changes, like a real save; everything else does not exist.
+  // Input: $ (unused), e (path); returns: { value: stat }, throws when the file does not exist.
+  on('fs.stat', (_, e) => {
+    const text = e.path === SHARED_CONFIG_PATH ? sharedText() : undefined
+    if (text === undefined) throw new Error(`stat ${e.path} failed: ENOENT`)
+    return { value: { kind: 'file' as const, size: text.length, mtimeMs: mtimeOf(text), isLink: false } }
+  })
   // Read a file: the shared config file answers from options, everything else does not exist.
   // Input: $ (unused), e (path to read); returns: { value: file text }, throws when the file does not exist.
   on('fs.read', (_, e) => {
@@ -157,9 +171,10 @@ function fakeGit(repo: FakeRepo | undefined, argv: readonly string[]) {
   const fail = { ...base, exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' }
   const args = argv.join(' ')
   if (repo === undefined) return fail
-  if (args === 'git rev-parse --show-toplevel') return ok(`${repo.root}\n`)
-  if (args === 'git remote get-url origin') return repo.remote === undefined ? fail : ok(`${repo.remote}\n`)
-  if (args === 'git status --porcelain=v2 --branch -uall') return ok(repo.status)
+  if (args === 'git --no-optional-locks rev-parse --show-toplevel') return ok(`${repo.root}\n`)
+  if (args === 'git --no-optional-locks remote get-url origin')
+    return repo.remote === undefined ? fail : ok(`${repo.remote}\n`)
+  if (args === 'git --no-optional-locks status --porcelain=v2 --branch -uall') return ok(repo.status)
   throw new Error(`fakeGit: 沒有假資料的指令 ${args}`)
 }
 
