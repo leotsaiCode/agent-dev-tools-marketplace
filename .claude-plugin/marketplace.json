@@ -4,7 +4,7 @@
     "name": "leotsaiCode"
   },
   "metadata": {
-    "description": "Personal developer tools for coding agents. Claude Code plugins live under claude/."
+    "description": "Personal developer tools for coding agents. Claude Code plugins live under claude/; coding guidelines for any agent live under coding-guideline/, one plugin per language."
   },
   "plugins": [
     {
@@ -18,6 +18,12 @@
       "source": "./claude/statusline-mod",
       "version": "0.5.1",
       "description": "Mod statusline: configurable rows of model, git, usage and cache elements above or below the terminal prompt, or in a surface-managed pane."
+    },
+    {
+      "name": "coding-guideline-dotnet",
+      "source": "./coding-guideline/dotnet",
+      "version": "0.1.0",
+      "description": "C# / .NET coding guideline, loaded as a skill when the agent writes, edits or reviews C# code."
     }
   ]
 }
