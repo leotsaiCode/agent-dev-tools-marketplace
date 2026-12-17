@@ -1,0 +1,13 @@
+{
+  "name": "coding-guideline-dotnet",
+  "version": "0.1.0",
+  "description": "C# / .NET coding guideline, loaded as a skill when the agent writes, edits or reviews C# code.",
+  "author": {
+    "name": "leotsaiCode"
+  },
+  "keywords": [
+    "dotnet",
+    "csharp",
+    "guideline"
+  ]
+}

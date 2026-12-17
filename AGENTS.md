@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/`. Plugins: `claude/blast-radius-whitelist-mod/` (a TypeScript mod forked from Anthropic's `blast-radius`, Apache-2.0) and `claude/statusline-mod/` (the Mod statusline; see its README).
+A Claude Code plugin marketplace. `.claude-plugin/marketplace.json` must stay at the repo root (Claude Code only reads it there); each entry's `source` points into `claude/<plugin>/` (Claude Code only) or `coding-guideline/<language>/` (skills any agent can install). Plugins: `claude/blast-radius-whitelist-mod/` (a TypeScript mod forked from Anthropic's `blast-radius`, Apache-2.0), `claude/statusline-mod/` (the Mod statusline; see its README) and `coding-guideline/dotnet/` (a skill with C# rules).
 
 ## Commands
 
@@ -25,10 +25,10 @@ claude --plugin-dir ./claude/blast-radius-whitelist-mod       # try it in a live
 
 ## Invariants enforced by `scripts/validate.ts`
 
-- Folder name, `plugin.json` `name`, and `marketplace.json` `name` are identical.
+- Folder name, `plugin.json` `name`, and `marketplace.json` `name` are identical. Under `coding-guideline/`, the folder is the language and the name is `coding-guideline-<language>`.
 - A mod (`hooks/hooks.json` declares `modules`) is named `*-mod`; a regular plugin (classic hooks, skills, commands, agents, MCP, references) must not end in `-mod`.
 - `version` in `plugin.json` and `marketplace.json` must match — **bump both on every change**, or `claude plugin update` may not pick it up.
-- Every folder under `claude/` is listed in `marketplace.json`; each plugin has a `README.md` and at least one capability (`skills`, `commands`, `agents`, `hooks`, `.mcp.json`); every module named in `hooks/hooks.json` exists.
+- Every folder under `claude/` and `coding-guideline/` is listed in `marketplace.json`; each plugin has a `README.md` and at least one capability (`skills`, `commands`, `agents`, `hooks`, `.mcp.json`); every module named in `hooks/hooks.json` exists.
 
 ## blast-radius-whitelist-mod architecture
 
@@ -46,6 +46,7 @@ Tests (`tests/allowlist.test.ts`) use `claude-code/testing` to stub `fs.read`, `
 - Plugin details go in the plugin's own README; the root README gets only one row in the Plugins table.
 - Update the plugin README in the same change when behavior or settings change.
 - Don't write runtime state into a plugin folder (installed copies under `~/.claude/plugins/cache/` are replaced on update).
+- Keep `coding-guideline/` skills agent-neutral: plain `SKILL.md`, no Claude-only tools or frontmatter.
 - Commit `tsconfig.json`, not `.claude-plugin/types/`.
 - Put only single-choice toggles in `~/.claude/settings.json`; structured plugin config goes in `~/.claude/agent-dev-tools.json`, one top-level key per plugin.
 - Commit messages: Conventional Commits in English, `<type>(<scope>): <description>`, scope = plugin name.

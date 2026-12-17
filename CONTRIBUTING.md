@@ -4,6 +4,8 @@ How to add or change a plugin in this marketplace.
 
 ## Add a plugin
 
+To add a coding guideline for a language, follow [coding-guideline/README.md](coding-guideline/README.md#add-a-language) instead.
+
 Say the plugin is called `foo`.
 
 ### 1. Create the folder
@@ -85,7 +87,7 @@ It checks:
 
 1. Every JSON file parses.
 2. `marketplace.json` and each `plugin.json` agree on name and version; each plugin has a README, at least one capability, and every module its `hooks.json` names; mods are named `*-mod` and other plugins are not.
-3. No folder under `claude/` is left out of `marketplace.json`.
+3. No folder under `claude/` or `coding-guideline/` is left out of `marketplace.json`.
 4. `claude plugin validate` passes, `claude plugin test` when the plugin has `tests/`, and strict `tsc` when it has a `tsconfig.json`. Claude Code writes that `tsconfig.json` and the types it points at (`.claude-plugin/types/`) the first time it validates or loads a TypeScript mod; commit the `tsconfig.json`.
 5. Strict `tsc` on `scripts/`, using the root `tsconfig.json` and the `@types/bun` that `bun install` puts in `node_modules/`.
 
