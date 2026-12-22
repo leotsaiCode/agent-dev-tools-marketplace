@@ -8,7 +8,7 @@
 //   2. marketplace.json and each plugin.json agree (name, version), each
 //      plugin has something to load, a README, and the modules hooks.json names;
 //      a mod (hooks.json declares modules) is named *-mod, and nothing else is.
-//   3. No folder under claude/ is left out of marketplace.json.
+//   3. No folder under claude/ or coding-guideline/ is left out of marketplace.json.
 //   4. `claude plugin validate` passes for each plugin, `claude plugin test`
 //      when it has tests/, and strict `tsc` when it has a tsconfig.json.
 //      None of them needs a login.
@@ -19,7 +19,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-const PLUGINS_DIR = join(ROOT, "claude");
+const GUIDELINES_DIR = join(ROOT, "coding-guideline");
+const PLUGIN_ROOTS = [join(ROOT, "claude"), GUIDELINES_DIR];
 const MARKETPLACE = join(ROOT, ".claude-plugin", "marketplace.json");
 const CAPABILITIES = ["skills", "commands", "agents", "hooks", ".mcp.json"];
 const TYPESCRIPT_VERSION = "5.6.3";
@@ -122,8 +123,10 @@ function checkPlugin(name: string, entry: MarketplaceEntry, dir: string): void {
   if (manifest.name !== name) {
     fail(`[${name}] plugin.json name is ${JSON.stringify(manifest.name)}, marketplace says ${JSON.stringify(name)}`);
   }
-  if (basename(dir) !== name) {
-    fail(`[${name}] folder is named ${basename(dir)}; it must match the plugin name`);
+  // A guideline folder is just the language: coding-guideline/dotnet -> coding-guideline-dotnet.
+  const expectedName = dirname(dir) === GUIDELINES_DIR ? `coding-guideline-${basename(dir)}` : basename(dir);
+  if (expectedName !== name) {
+    fail(`[${name}] folder ${rel(dir)} must hold a plugin named ${expectedName}`);
   }
   if (entry.version !== undefined && manifest.version !== entry.version) {
     fail(`[${name}] version differs: marketplace ${entry.version}, plugin.json ${manifest.version}`);
@@ -161,10 +164,11 @@ function checkPlugin(name: string, entry: MarketplaceEntry, dir: string): void {
 
 // ---- 3. Unlisted folders --------------------------------------------------
 
-if (existsSync(PLUGINS_DIR)) {
-  for (const entry of readdirSync(PLUGINS_DIR, { withFileTypes: true })) {
-    if (entry.isDirectory() && !listed.has(entry.name)) {
-      fail(`claude/${entry.name}/ is not listed in marketplace.json, so nobody can install it`);
+for (const root of PLUGIN_ROOTS.filter((dir) => existsSync(dir))) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const dir = join(root, entry.name);
+    if (entry.isDirectory() && !localPluginDirs.includes(dir)) {
+      fail(`${rel(dir)}/ is not listed in marketplace.json, so nobody can install it`);
     }
   }
 }
